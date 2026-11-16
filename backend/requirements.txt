@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+bcrypt
+pyjwt
+email-validator
+pydantic>=2
+pytest
+pytest-cov
+# mariadb   # uncomment when switching DB_BACKEND=mariadb
