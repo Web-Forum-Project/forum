@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse
 
 from backend.db.database import read_one
 
+
+
 logger = logging.getLogger("forum")
 
 app = FastAPI(
@@ -44,3 +46,6 @@ def health():
 # Register feature routers here as they are implemented, for example:
 # from backend.routers import user_router
 # app.include_router(user_router.router, prefix="/api")
+
+from backend.routers import reply_router
+app.include_router(reply_router.router, prefix="/api")
