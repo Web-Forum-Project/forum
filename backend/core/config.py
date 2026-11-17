@@ -1,5 +1,13 @@
-#Application settings, read once at import time from the environment.
+"""Application settings, read once at import time from the environment.
 
+Loading order (first match wins):
+  1. Variables exported in the shell.
+  2. `<repo>/.env`, if present.
+  3. The defaults declared in this module.
+
+Values are read when the module is imported, so changing `.env` requires
+restarting the process.
+"""
 import os
 import secrets
 import sys
