@@ -5,6 +5,7 @@ pyjwt
 email-validator
 pydantic>=2
 mariadb
+python-dotenv
 pytest
 pytest-cov
 httpx

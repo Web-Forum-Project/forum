@@ -3,12 +3,16 @@
 All SQL uses qmark ('?') placeholders. MariaDB Connector/Python supports this
 paramstyle, so values are always bound and never interpolated into SQL.
 
-Each helper opens and closes its own connection. Keep multi-statement business
-operations inside a single SQL statement, or add an explicit transaction helper
-here when a use case really needs one.
+Configuration comes from environment variables. A local `.env` at the repo
+root is loaded when present; variables already exported in the shell win.
 """
 import os
 from contextlib import contextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 DB_PORT = int(os.getenv("DB_PORT", "3306") or "3306")
