@@ -1,36 +1,41 @@
-"""Raw-SQL database layer. Switch engines with DB_BACKEND=sqlite|mariadb.
+"""Raw-SQL MariaDB data layer. No ORM.
 
-All SQL in services/repositories uses '?' placeholders. That works as-is with
-sqlite3 and the official `mariadb` connector, so moving to MariaDB means
-changing environment variables, not queries.
+All SQL uses qmark ('?') placeholders. MariaDB Connector/Python supports this
+paramstyle, so values are always bound and never interpolated into SQL.
+
+Each helper opens and closes its own connection. Keep multi-statement business
+operations inside a single SQL statement, or add an explicit transaction helper
+here when a use case really needs one.
 """
 import os
-import sqlite3
 from contextlib import contextmanager
-from pathlib import Path
 
-DB_BACKEND = os.getenv("DB_BACKEND", "sqlite")
-SQLITE_PATH = os.getenv("SQLITE_PATH", str(Path(__file__).parent / "forum.db"))
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+DB_PORT = int(os.getenv("DB_PORT", "3306") or "3306")
+DB_USER = os.getenv("DB_USER", "root")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "")
+DB_NAME = os.getenv("DB_NAME", "forum")
 
 
 def _connect():
-    if DB_BACKEND == "mariadb":
-        import mariadb  # pip install mariadb
-        return mariadb.connect(
-            host=os.getenv("DB_HOST", "localhost"),
-            port=int(os.getenv("DB_PORT", "3306")),
-            user=os.getenv("DB_USER", "root"),
-            password=os.getenv("DB_PASSWORD", ""),
-            database=os.getenv("DB_NAME", "forum"),
-        )
-    conn = sqlite3.connect(SQLITE_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    try:
+        import mariadb
+    except ImportError as exc:
+        raise RuntimeError(
+            "MariaDB driver is not installed. Run: pip install -r backend/requirements.txt"
+        ) from exc
+
+    return mariadb.connect(
+        host=DB_HOST,
+        port=DB_PORT,
+        user=DB_USER,
+        password=DB_PASSWORD,
+        database=DB_NAME,
+    )
 
 
 def _rows(cursor) -> list[dict]:
-    """Return rows as plain dicts on either engine."""
+    """Return rows as plain dicts."""
     cols = [c[0] for c in cursor.description]
     return [dict(zip(cols, tuple(r))) for r in cursor.fetchall()]
 
