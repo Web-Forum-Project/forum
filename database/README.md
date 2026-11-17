@@ -14,7 +14,8 @@ layer is imported; variables already exported in the shell take precedence.
 
 ## 2. Create the database user (once)
 
-Run as a MariaDB admin:
+Do not use `root` in `.env`. Create a dedicated user and grant it access to the
+`forum` database. Run these as a MariaDB admin:
 
 ```bash
 sudo mariadb
@@ -25,9 +26,35 @@ CREATE DATABASE IF NOT EXISTS forum
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE USER IF NOT EXISTS 'forum'@'127.0.0.1' IDENTIFIED BY 'forum_password';
+-- GUI clients and CLI tools that connect via the Unix socket authenticate as localhost.
+CREATE USER IF NOT EXISTS 'forum'@'localhost' IDENTIFIED BY 'forum_password';
+
 GRANT ALL PRIVILEGES ON forum.* TO 'forum'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON forum.* TO 'forum'@'localhost';
 FLUSH PRIVILEGES;
 ```
+
+`DB_USER` and `DB_PASSWORD` in `.env` must exactly match the user and password
+you created here. For example, with the statement above:
+
+```dotenv
+DB_USER=forum
+DB_PASSWORD=forum_password
+```
+
+A common failure is `ERROR 1045 (28000): Access denied for user 'root'@'localhost'`
+(or `'forum'@'localhost'`). It means the password in `.env` does not match the
+MariaDB account. You can fix it in the admin shell with:
+
+```sql
+ALTER USER 'forum'@'127.0.0.1' IDENTIFIED BY 'forum_password';
+ALTER USER 'forum'@'localhost'  IDENTIFIED BY 'forum_password';
+```
+
+If you are certain the configured password is correct, check whether the client
+is connecting with a different host identity. `127.0.0.1` is matched against
+the `'...'@'127.0.0.1'` (or `'...'@'%'`) account, while socket connections are
+matched against `'...'@'localhost'`.
 
 `DB_NAME` must remain `forum` because `database/schema.sql` creates that
 database name.
@@ -89,6 +116,17 @@ uvicorn backend.main:app --reload
 `{"status":"ok","database":"ok"}`. If the database is unavailable the endpoint
 returns HTTP 503.
 
-## Reset
+The app loads `.env` when the database layer is imported. **Restart uvicorn
+after changing `.env`**, otherwise the old values are still in use.
 
-Re-run step 3. The first command drops and recreates the database.
+## Troubleshooting `/health` (503)
+
+| Log message | Cause | Fix |
+|---|---|---|
+| `Access denied for user 'root'@'localhost' (using password: YES)` | `.env` uses `root` or a wrong password | Use the dedicated `forum` user (step 2) and restart uvicorn |
+| `Access denied for user 'forum'@'127.0.0.1' (using password: NO)` | `.env` was not found or `DB_PASSWORD` is empty | Run uvicorn from the repo root so `.env` is found |
+| `Unknown database 'forum'` | Schema was not created | Run step 3 |
+| `Can't connect to ... server` | MariaDB not running | `sudo systemctl start mariadb` |
+| `ModuleNotFoundError: No module named 'dotenv'` | `python-dotenv` not installed for uvicorn's interpreter | Install `-r backend/requirements.txt` in the same environment you start uvicorn from |
+
+Reset: re-run step 3. The first command drops and recreates the database.

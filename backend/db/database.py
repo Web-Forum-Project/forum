@@ -10,7 +10,12 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+except ModuleNotFoundError:
+    # Without python-dotenv, fall back to variables exported in the shell.
+    def load_dotenv(*_args, **_kwargs) -> bool:
+        return False
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
