@@ -7,6 +7,7 @@ field that was not explicitly declared, so a client cannot inject ``role`` or
 Response models never declare ``password_hash``. Because Pydantic drops keys it
 does not know about, a password hash cannot leak even if a query selects it.
 """
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -103,7 +104,7 @@ class UserResponse(BaseModel):
     role: str
     is_blocked: bool
     profile_picture: str | None = None
-    created_at: str
+    created_at: datetime
 
 
 class UserPublicResponse(BaseModel):
@@ -111,7 +112,7 @@ class UserPublicResponse(BaseModel):
     username: str
     role: str
     profile_picture: str | None = None
-    created_at: str
+    created_at: datetime
 
 
 class TokenResponse(BaseModel):
