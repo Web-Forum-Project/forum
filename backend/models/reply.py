@@ -16,6 +16,6 @@ class Reply(BaseModel):
     topic_id: int
     author_id: int 
     created_at: datetime
-    upvote = int = 0 
-    downvote = int = 0 
+    upvote: int = 0 
+    downvote: int = 0 
 
