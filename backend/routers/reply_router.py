@@ -1,0 +1,78 @@
+from fastapi import APIRouter, Depends, Response, status
+
+from backend.core.dependencies import CurrentUser, ROLE_ADMIN, get_optional_user, require_active_user
+from backend.core.exceptions import AuthorizationError, NotFoundError
+from backend.models.reply import Reply, ReplyCreate, ReplyUpdate, VoteCreate
+from backend.services import reply_service, topic_service
+
+router = APIRouter(tags=["replies"])
+
+
+def _get_reply_or_404(reply_id: int) -> dict:
+    reply = reply_service.get_by_id(reply_id)
+    if reply is None:
+        raise NotFoundError("Reply not found")
+    return reply
+
+
+def _get_visible_reply(reply_id: int, user: CurrentUser | None) -> dict:
+    """Return the reply, but 404 if it sits in a private topic the user can't see."""
+    reply = _get_reply_or_404(reply_id)
+    topic_service.get_visible_or_404(reply["topic_id"], user)
+    return reply
+
+
+def _ensure_author(reply: dict, user: CurrentUser) -> None:
+    if reply["author_id"] != user.id and user.role != ROLE_ADMIN:
+        raise AuthorizationError("You can only change your own replies", code="not_reply_author")
+
+
+
+@router.get("/topics/{topic_id}/replies", response_model=list[Reply])
+def list_replies(topic_id: int, user: CurrentUser | None = Depends(get_optional_user)):
+    topic_service.get_visible_or_404(topic_id, user)
+    return reply_service.get_by_topic(topic_id)
+
+
+@router.post("/topics/{topic_id}/replies", response_model=Reply, status_code=status.HTTP_201_CREATED)
+def create_reply(topic_id: int, data: ReplyCreate, user: CurrentUser = Depends(require_active_user)):
+    topic = topic_service.get_visible_or_404(topic_id, user)
+    topic_service.ensure_not_locked(topic)
+    reply_id = reply_service.create(topic_id, user.id, data.content)
+    return _get_reply_or_404(reply_id)
+
+
+@router.get("/replies/{reply_id}", response_model=Reply)
+def get_reply(reply_id: int, user: CurrentUser | None = Depends(get_optional_user)):
+    return _get_visible_reply(reply_id, user)
+
+
+@router.put("/replies/{reply_id}", response_model=Reply)
+def update_reply(reply_id: int, data: ReplyUpdate, user: CurrentUser = Depends(require_active_user)):
+    _ensure_author(_get_visible_reply(reply_id, user), user)
+    reply_service.update(reply_id, data.content)
+    return _get_reply_or_404(reply_id)
+
+
+@router.delete("/replies/{reply_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_reply(reply_id: int, user: CurrentUser = Depends(require_active_user)):
+    _ensure_author(_get_visible_reply(reply_id, user), user)
+    reply_service.delete(reply_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/replies/{reply_id}/vote", response_model=Reply)
+def vote_reply(reply_id: int, data: VoteCreate, user: CurrentUser = Depends(require_active_user)):
+    reply = _get_visible_reply(reply_id, user)
+    if reply["author_id"] == user.id:
+        raise AuthorizationError("You cannot vote on your own reply", code="own_reply_vote")
+    reply_service.vote(reply_id, user.id, data.vote)
+    return _get_reply_or_404(reply_id)
+
+
+@router.delete("/replies/{reply_id}/vote", status_code=status.HTTP_204_NO_CONTENT)
+def remove_vote(reply_id: int, user: CurrentUser = Depends(require_active_user)):
+    _get_visible_reply(reply_id, user)
+    if not reply_service.remove_vote(reply_id, user.id):
+        raise NotFoundError("You have not voted on this reply", code="vote_not_found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
