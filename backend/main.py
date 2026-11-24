@@ -1,7 +1,7 @@
 """Forum API entry point.
 
-This skeleton only exposes a database health check. Feature routers are added
-here as the team implements them (see the comment at the bottom of the file).
+Feature routers are registered here. This build covers users and
+authentication; other slices add their routers in the same block.
 """
 import logging
 
@@ -9,7 +9,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.core import config
+from backend.core.exceptions import register_exception_handlers
 from backend.db.database import read_one
+from backend.routers import auth_router, user_router
+
+
 
 logger = logging.getLogger("forum")
 
@@ -21,11 +26,16 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+register_exception_handlers(app)
+
+app.include_router(auth_router.router, prefix="/api")
+app.include_router(user_router.router, prefix="/api")
 
 
 @app.get("/health", tags=["system"], summary="Check API and MariaDB connectivity")
@@ -44,3 +54,6 @@ def health():
 # Register feature routers here as they are implemented, for example:
 # from backend.routers import user_router
 # app.include_router(user_router.router, prefix="/api")
+
+from backend.routers import reply_router
+app.include_router(reply_router.router, prefix="/api")
