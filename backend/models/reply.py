@@ -4,9 +4,9 @@ from typing import Literal
 from pydantic import BaseModel, Field 
 
 class ReplyCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=8192)
+    content: str = Field(min_length=2, max_length=8192)
 class ReplyUpdate(BaseModel):
-    content: str = Field(min_length=1, max_length=8192)
+    content: str = Field(min_length=2, max_length=8192)
 class VoteCreate(BaseModel):
     vote: Literal[1, -1] 
 

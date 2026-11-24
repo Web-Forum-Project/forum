@@ -1,15 +1,16 @@
-from db.database import insert_query, read_query, update_query, read_one
+from backend.db.database import insert_query, read_query, update_query, read_one
 
 REPLY_COLUMNS = """
 SELECT r.id, r.topic_id, r.author_id, u.username AS author_username,
-           r.content, r.created_at,
-           COALESCE(SUM(v.value = 1), 0)  AS likes,
-           COALESCE(SUM(v.value = -1), 0) AS dislikes
-    FROM replies r
-    JOIN users u ON u.id = r.author_id
-    LEFT JOIN reply_votes v ON v.reply_id = r.id
-""" 
-GROUP = " GROUP BY r.id, r.topic_id, r.author_id, u.username, r.content, r.created_at" 
+       r.content, r.created_at,
+       COALESCE(SUM(v.value = 1), 0)  AS upvote,
+       COALESCE(SUM(v.value = -1), 0) AS downvote
+FROM replies r
+JOIN users u ON u.id = r.author_id
+LEFT JOIN reply_votes v ON v.reply_id = r.id
+"""
+GROUP = " GROUP BY r.id, r.topic_id, r.author_id, u.username, r.content, r.created_at"
+
 
 def create(topic_id: int, author_id: int, content: str) -> int:
     return insert_query(
@@ -41,7 +42,7 @@ def delete(reply_id: int) -> bool:
 
 
 def vote(reply_id: int, user_id: int, value: int) -> None:
-    """value is 1 for like, -1 for dislike. Voting again switches the vote."""
+    """value is 1 for upvote, -1 for downvote. Voting again switches the vote."""
     insert_query(
         """INSERT INTO reply_votes (user_id, reply_id, value) VALUES (?, ?, ?)
            ON DUPLICATE KEY UPDATE value = VALUES(value)""",
