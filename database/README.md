@@ -119,6 +119,32 @@ returns HTTP 503.
 The app loads `.env` when the database layer is imported. **Restart uvicorn
 after changing `.env`**, otherwise the old values are still in use.
 
+## 6. Test users and authentication in Swagger
+
+Open `http://127.0.0.1:8000/docs`.
+
+1. Register with `POST /api/auth/register`, or sign in with
+   `POST /api/auth/login` using an email or username as `identifier`.
+2. Copy the returned `access_token`, click **Authorize**, and paste the token.
+   Swagger sends it as a Bearer token.
+3. Use `GET /api/users/me` to read your profile. Update it with
+   `PATCH /api/users/me`, change the password with `PUT /api/users/me/password`,
+   or delete the account with `DELETE /api/users/me`.
+4. `GET /api/users/{user_id}` returns full details only to that user or an
+   admin. Admins can search users at `GET /api/admin/users` and manage roles,
+   blocks, and account deletion under `/api/admin/users/{user_id}`.
+
+The seed data includes an admin account `ana_admin` and all seed accounts use
+the password `password123`. These are development credentials only; never use
+them in a deployed environment.
+
+Run the user/auth tests and check service-layer coverage with:
+
+```bash
+.venv/bin/pytest -q backend/tests
+.venv/bin/pytest -q --cov=backend.services.user_service --cov-report=term-missing backend/tests
+```
+
 ## Troubleshooting `/health` (503)
 
 | Log message | Cause | Fix |
