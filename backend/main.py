@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from backend.core import config
 from backend.core.exceptions import register_exception_handlers
 from backend.db.database import read_one
-from backend.routers import admin_user_router, auth_router, user_router
+from backend.routers import admin_user_router, auth_router, user_router, reply_router
 
 
 
@@ -37,7 +37,7 @@ register_exception_handlers(app)
 app.include_router(auth_router.router, prefix="/api")
 app.include_router(user_router.router, prefix="/api")
 app.include_router(admin_user_router.router, prefix="/api")
-
+app.include_router(reply_router.router, prefix="/api")
 
 @app.get("/health", tags=["system"], summary="Check API and MariaDB connectivity")
 def health():
@@ -51,10 +51,3 @@ def health():
         )
     return {"status": "ok", "database": "ok"}
 
-
-# Register feature routers here as they are implemented, for example:
-# from backend.routers import user_router
-# app.include_router(user_router.router, prefix="/api")
-
-from backend.routers import reply_router
-app.include_router(reply_router.router, prefix="/api")
