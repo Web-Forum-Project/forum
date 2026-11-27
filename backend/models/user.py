@@ -24,10 +24,6 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _trimmed(value: str) -> str:
-    return value.strip()
-
-
 def _validate_password_bytes(value: str) -> str:
     """Passwords are never trimmed; only their encoded length is limited."""
     encoded_length = len(value.encode("utf-8"))
@@ -103,14 +99,6 @@ class UserResponse(BaseModel):
     username: str
     role: str
     is_blocked: bool
-    profile_picture: str | None = None
-    created_at: datetime
-
-
-class UserPublicResponse(BaseModel):
-    id: int
-    username: str
-    role: str
     profile_picture: str | None = None
     created_at: datetime
 

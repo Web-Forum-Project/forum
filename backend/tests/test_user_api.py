@@ -39,7 +39,6 @@ def _profile(user_id=2):
 def test_profile_routes_work_and_other_users_are_forbidden(api_client, monkeypatch):
     client, _identity = api_client
     profile = _profile()
-    monkeypatch.setattr(user_service, "get_self", lambda _user_id: profile)
     monkeypatch.setattr(user_service, "get_user_by_id", lambda _user_id: profile)
 
     assert client.get("/api/users/me").status_code == 200

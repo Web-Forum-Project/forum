@@ -14,7 +14,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("/me", response_model=UserResponse, summary="Get the current user's profile")
 def get_me(current: CurrentUser = Depends(get_current_user)):
-    return user_service.get_self(current.id)
+    return user_service.get_user_by_id(current.id)
 
 
 @router.patch("/me", response_model=UserResponse, summary="Update the current user's profile")

@@ -26,19 +26,16 @@ def _profile(user_id=3):
     }
 
 
-def test_get_self_and_get_user_by_id(monkeypatch):
+def test_get_user_by_id(monkeypatch):
     profile = _profile()
     monkeypatch.setattr(user_service, "read_one", lambda *_args: profile)
 
-    assert user_service.get_self(3) is profile
     assert user_service.get_user_by_id(3) is profile
 
 
-def test_get_self_and_get_user_by_id_raise_for_missing_user(monkeypatch):
+def test_get_user_by_id_raises_for_missing_user(monkeypatch):
     monkeypatch.setattr(user_service, "read_one", lambda *_args: None)
 
-    with pytest.raises(NotFoundError):
-        user_service.get_self(404)
     with pytest.raises(NotFoundError):
         user_service.get_user_by_id(404)
 
@@ -72,7 +69,7 @@ def test_register_hashes_password_and_returns_created_user(monkeypatch):
     monkeypatch.setattr(user_service, "read_one", lambda *_args: None)
     monkeypatch.setattr(user_service, "hash_password", lambda password: f"hashed:{password}")
     monkeypatch.setattr(user_service, "insert_query", lambda sql, params: captured.update(sql=sql, params=params) or 3)
-    monkeypatch.setattr(user_service, "get_self", lambda user_id: profile)
+    monkeypatch.setattr(user_service, "get_user_by_id", lambda user_id: profile)
     payload = RegisterRequest(
         first_name="Ada",
         last_name="Lovelace",
@@ -279,7 +276,7 @@ def test_set_role_guards_self_action_and_updates_other_user(monkeypatch):
     monkeypatch.setattr(user_service, "_get_user_state", lambda _user_id: user)
     monkeypatch.setattr(user_service, "_ensure_active_admin_remains", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(user_service, "update_query", lambda sql, params: updates.append((sql, params)))
-    monkeypatch.setattr(user_service, "get_self", lambda _user_id: profile)
+    monkeypatch.setattr(user_service, "get_user_by_id", lambda _user_id: profile)
 
     with pytest.raises(ConflictError):
         user_service.set_role(3, 3, "admin")
@@ -295,7 +292,7 @@ def test_set_blocked_is_idempotent_and_updates_changed_state(monkeypatch):
     monkeypatch.setattr(user_service, "_get_user_state", lambda _user_id: user)
     monkeypatch.setattr(user_service, "_ensure_active_admin_remains", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(user_service, "update_query", lambda sql, params: updates.append((sql, params)))
-    monkeypatch.setattr(user_service, "get_self", lambda _user_id: profile)
+    monkeypatch.setattr(user_service, "get_user_by_id", lambda _user_id: profile)
 
     assert user_service.set_blocked(4, 3, False) is profile
     assert updates == []

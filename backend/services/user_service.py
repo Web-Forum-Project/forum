@@ -36,11 +36,6 @@ def get_user_by_id(user_id: int) -> dict:
     return row
 
 
-def get_self(user_id: int) -> dict:
-    """Retrieve the current user's profile using the shared profile lookup."""
-    return get_user_by_id(user_id)
-
-
 def register_user(payload: RegisterRequest) -> dict:
     existing = read_one(
         "SELECT id, email FROM users "
@@ -72,7 +67,7 @@ def register_user(payload: RegisterRequest) -> dict:
             raise ConflictError("Email or username is already taken", code="conflict") from exc
         raise
 
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def authenticate(identifier: str, password: str) -> dict:
@@ -93,7 +88,7 @@ def update_profile(user_id: int, payload: UserUpdateRequest) -> dict:
     if not changes:
         raise BadRequestError("At least one profile field must be provided", code="empty_update")
 
-    get_self(user_id)
+    get_user_by_id(user_id)
     if "email" in changes:
         existing = read_one(
             "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ? LIMIT 1",
@@ -114,7 +109,7 @@ def update_profile(user_id: int, payload: UserUpdateRequest) -> dict:
         if "email" in fields and _is_integrity_error(exc):
             raise ConflictError("Email is already registered", code="email_taken") from exc
         raise
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def change_password(user_id: int, current_password: str, new_password: str) -> None:
@@ -203,23 +198,23 @@ def set_role(user_id: int, acting_user_id: int, role: str) -> dict:
     _reject_self_action(user_id, acting_user_id)
     user = _get_user_state(user_id)
     if user["role"] == role:
-        return get_self(user_id)
+        return get_user_by_id(user_id)
     _ensure_active_admin_remains(
         user,
         removing_admin=(role != "admin"),
     )
     update_query("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def set_blocked(user_id: int, acting_user_id: int, is_blocked: bool) -> dict:
     _reject_self_action(user_id, acting_user_id)
     user = _get_user_state(user_id)
     if user["is_blocked"] == is_blocked:
-        return get_self(user_id)
+        return get_user_by_id(user_id)
     _ensure_active_admin_remains(user, removing_admin=is_blocked)
     update_query("UPDATE users SET is_blocked = ? WHERE id = ?", (is_blocked, user_id))
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def _delete_user(user: dict) -> None:
