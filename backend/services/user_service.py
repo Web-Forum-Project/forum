@@ -14,7 +14,7 @@ from backend.core.security import hash_password, verify_password
 from backend.db.database import insert_query, read_one, read_query, update_query
 from backend.models.user import RegisterRequest, UserUpdateRequest
 
-_SELF_COLUMNS = (
+_USER_PROFILE_COLUMNS = (
     "id, first_name, last_name, email, username, role, is_blocked, "
     "profile_picture, created_at"
 )
@@ -25,11 +25,20 @@ def _is_integrity_error(exc: BaseException) -> bool:
     return exc.__class__.__name__ == "IntegrityError"
 
 
-def get_self(user_id: int) -> dict:
-    row = read_one(f"SELECT {_SELF_COLUMNS} FROM users WHERE id = ?", (user_id,))
+def get_user_by_id(user_id: int) -> dict:
+    """Retrieve a user's profile by ID."""
+    row = read_one(
+        f"SELECT {_USER_PROFILE_COLUMNS} FROM users WHERE id = ?",
+        (user_id,),
+    )
     if row is None:
         raise NotFoundError("User not found", code="user_not_found")
     return row
+
+
+def get_self(user_id: int) -> dict:
+    """Retrieve the current user's profile using the shared profile lookup."""
+    return get_user_by_id(user_id)
 
 
 def register_user(payload: RegisterRequest) -> dict:
@@ -68,7 +77,7 @@ def register_user(payload: RegisterRequest) -> dict:
 
 def authenticate(identifier: str, password: str) -> dict:
     row = read_one(
-        f"SELECT {_SELF_COLUMNS}, password_hash FROM users "
+        f"SELECT {_USER_PROFILE_COLUMNS}, password_hash FROM users "
         "WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
         (identifier, identifier),
     )
@@ -76,13 +85,6 @@ def authenticate(identifier: str, password: str) -> dict:
         raise AuthenticationError("Invalid username/email or password", code="invalid_credentials")
 
     row.pop("password_hash", None)
-    return row
-
-def get_user_by_id(user_id: int) -> dict:
-    """Retrieve a user's full profile by ID."""
-    row = read_one(f"SELECT {_SELF_COLUMNS} FROM users WHERE id = ?", (user_id,))
-    if row is None:
-        raise NotFoundError("User not found", code="user_not_found")
     return row
 
 
@@ -185,7 +187,7 @@ def search_users(
     where_clause = f" WHERE {' AND '.join(filters)}" if filters else ""
     count = read_one(f"SELECT COUNT(*) AS total FROM users{where_clause}", tuple(params))
     items = read_query(
-        f"SELECT {_SELF_COLUMNS} FROM users{where_clause} "
+        f"SELECT {_USER_PROFILE_COLUMNS} FROM users{where_clause} "
         "ORDER BY id LIMIT ? OFFSET ?",
         (*params, page_size, (page - 1) * page_size),
     )
