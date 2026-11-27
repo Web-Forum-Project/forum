@@ -71,3 +71,10 @@ def authenticate(identifier: str, password: str) -> dict:
 
     row.pop("password_hash", None)
     return row
+
+def get_user_by_id(user_id: int) -> dict:
+    """Retrieve a user's full profile by ID."""
+    row = read_one(f"SELECT {_SELF_COLUMNS} FROM users WHERE id = ?", (user_id,))
+    if row is None:
+        raise NotFoundError("User not found", code="user_not_found")
+    return row
