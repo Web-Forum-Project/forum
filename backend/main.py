@@ -14,8 +14,6 @@ from backend.core.exceptions import register_exception_handlers
 from backend.db.database import read_one
 from backend.routers import admin_user_router, auth_router, user_router, reply_router
 
-
-
 logger = logging.getLogger("forum")
 
 app = FastAPI(

@@ -14,7 +14,7 @@ from backend.core.security import hash_password, verify_password
 from backend.db.database import insert_query, read_one, read_query, update_query
 from backend.models.user import RegisterRequest, UserUpdateRequest
 
-_SELF_COLUMNS = (
+_USER_PROFILE_COLUMNS = (
     "id, first_name, last_name, email, username, role, is_blocked, "
     "profile_picture, created_at"
 )
@@ -25,8 +25,12 @@ def _is_integrity_error(exc: BaseException) -> bool:
     return exc.__class__.__name__ == "IntegrityError"
 
 
-def get_self(user_id: int) -> dict:
-    row = read_one(f"SELECT {_SELF_COLUMNS} FROM users WHERE id = ?", (user_id,))
+def get_user_by_id(user_id: int) -> dict:
+    """Retrieve a user's profile by ID."""
+    row = read_one(
+        f"SELECT {_USER_PROFILE_COLUMNS} FROM users WHERE id = ?",
+        (user_id,),
+    )
     if row is None:
         raise NotFoundError("User not found", code="user_not_found")
     return row
@@ -63,12 +67,12 @@ def register_user(payload: RegisterRequest) -> dict:
             raise ConflictError("Email or username is already taken", code="conflict") from exc
         raise
 
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def authenticate(identifier: str, password: str) -> dict:
     row = read_one(
-        f"SELECT {_SELF_COLUMNS}, password_hash FROM users "
+        f"SELECT {_USER_PROFILE_COLUMNS}, password_hash FROM users "
         "WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
         (identifier, identifier),
     )
@@ -78,20 +82,13 @@ def authenticate(identifier: str, password: str) -> dict:
     row.pop("password_hash", None)
     return row
 
-def get_user_by_id(user_id: int) -> dict:
-    """Retrieve a user's full profile by ID."""
-    row = read_one(f"SELECT {_SELF_COLUMNS} FROM users WHERE id = ?", (user_id,))
-    if row is None:
-        raise NotFoundError("User not found", code="user_not_found")
-    return row
-
 
 def update_profile(user_id: int, payload: UserUpdateRequest) -> dict:
     changes = payload.changes()
     if not changes:
         raise BadRequestError("At least one profile field must be provided", code="empty_update")
 
-    get_self(user_id)
+    get_user_by_id(user_id)
     if "email" in changes:
         existing = read_one(
             "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ? LIMIT 1",
@@ -112,7 +109,7 @@ def update_profile(user_id: int, payload: UserUpdateRequest) -> dict:
         if "email" in fields and _is_integrity_error(exc):
             raise ConflictError("Email is already registered", code="email_taken") from exc
         raise
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def change_password(user_id: int, current_password: str, new_password: str) -> None:
@@ -185,7 +182,7 @@ def search_users(
     where_clause = f" WHERE {' AND '.join(filters)}" if filters else ""
     count = read_one(f"SELECT COUNT(*) AS total FROM users{where_clause}", tuple(params))
     items = read_query(
-        f"SELECT {_SELF_COLUMNS} FROM users{where_clause} "
+        f"SELECT {_USER_PROFILE_COLUMNS} FROM users{where_clause} "
         "ORDER BY id LIMIT ? OFFSET ?",
         (*params, page_size, (page - 1) * page_size),
     )
@@ -201,23 +198,23 @@ def set_role(user_id: int, acting_user_id: int, role: str) -> dict:
     _reject_self_action(user_id, acting_user_id)
     user = _get_user_state(user_id)
     if user["role"] == role:
-        return get_self(user_id)
+        return get_user_by_id(user_id)
     _ensure_active_admin_remains(
         user,
         removing_admin=(role != "admin"),
     )
     update_query("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def set_blocked(user_id: int, acting_user_id: int, is_blocked: bool) -> dict:
     _reject_self_action(user_id, acting_user_id)
     user = _get_user_state(user_id)
     if user["is_blocked"] == is_blocked:
-        return get_self(user_id)
+        return get_user_by_id(user_id)
     _ensure_active_admin_remains(user, removing_admin=is_blocked)
     update_query("UPDATE users SET is_blocked = ? WHERE id = ?", (is_blocked, user_id))
-    return get_self(user_id)
+    return get_user_by_id(user_id)
 
 
 def _delete_user(user: dict) -> None:
