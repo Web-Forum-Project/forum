@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#F4FBF8">
+    <title>{% block title %}Forum{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ request.url_for('static', path='css/app.css') }}">
+    <script defer src="{{ request.url_for('static', path='js/app.js') }}"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/" aria-label="Forum home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none">
+              <path d="M5 7.5h18M5 14h12M5 20.5h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="21" cy="20.5" r="2" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>forum<span class="brand-dot">.</span></span>
+        </a>
+
+        <form class="nav-search" id="global-search-form" role="search">
+          <label class="sr-only" for="global-search">Search users</label>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+            <circle cx="8.7" cy="8.7" r="5.8" stroke="currentColor" stroke-width="1.5"/>
+            <path d="m13 13 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <input id="global-search" name="q" type="search" placeholder="Search users · admin only" autocomplete="off">
+          <kbd>↵</kbd>
+        </form>
+
+        <div class="topbar-actions">
+          <span class="auth-pill" id="auth-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="auth-pill-text">Signed out</span>
+          </span>
+          <button class="button button-coral button-small" type="button" disabled aria-disabled="true" title="Topic creation is not available in the mounted API">
+            New thread
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+              <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-frame">
+      {% block content %}{% endblock %}
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <aside class="api-debug" id="api-debug" aria-label="API request status">
+      <button class="api-debug-toggle" id="api-debug-toggle" type="button" aria-expanded="false" aria-controls="api-debug-drawer">
+        <span class="debug-indicator" aria-hidden="true"></span>
+        <span id="api-debug-summary">API · waiting for request</span>
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="api-debug-drawer" id="api-debug-drawer" hidden>
+        <div class="debug-drawer-heading">
+          <strong>Last API request</strong>
+          <span class="mono" id="api-debug-time"></span>
+        </div>
+        <code class="debug-route" id="api-debug-route">No request yet</code>
+        <pre class="debug-detail" id="api-debug-detail">Request status and FastAPI validation details will appear here.</pre>
+      </div>
+    </aside>
+  </body>
+</html>
