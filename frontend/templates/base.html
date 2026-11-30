@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A thoughtful forum for asking questions and sharing useful answers.">
+    <meta property="og:title" content="Forum">
+    <meta property="og:description" content="A thoughtful forum for asking questions and sharing useful answers.">
+    <meta property="og:type" content="website">
+    <meta name="theme-color" content="#F4FBF8">
+    <title>{% block title %}Forum{% endblock %}</title>
+    <link rel="icon" href="{{ request.url_for('static', path='favicon.svg') }}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="{{ request.url_for('static', path='favicon.svg') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ request.url_for('static', path='css/app.css') }}?v=20261130.2">
+    <script defer src="{{ request.url_for('static', path='js/app.js') }}?v=20261130.2"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand-group">
+          <a class="brand" href="/" aria-label="Forum home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 28 28" fill="none">
+                <path d="M5 7.5h18M5 14h12M5 20.5h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="21" cy="20.5" r="2" fill="currentColor"/>
+              </svg>
+            </span>
+            <span>forum<span class="brand-dot">.</span></span>
+          </a>
+
+          <nav class="topbar-nav" aria-label="Primary navigation">
+            <a href="/" aria-current="page">Discussions</a>
+            <a id="admin-nav-link" href="#admin" hidden>Admin</a>
+          </nav>
+        </div>
+
+        <form class="topic-search" id="topic-search-form" role="search">
+          <label class="sr-only" for="topic-search">Search topics</label>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+            <circle cx="8.7" cy="8.7" r="5.8" stroke="currentColor" stroke-width="1.5"/>
+            <path d="m13 13 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <input id="topic-search" name="topic" type="search" placeholder="Search topics or enter ID" autocomplete="off">
+          <button class="topic-search-submit" type="submit" aria-label="Search topics">
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+              <path d="m3 8 9 0M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </form>
+
+        <div class="topbar-actions">
+          <button class="auth-pill" id="auth-pill" type="button" aria-haspopup="menu" aria-expanded="false" hidden>
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="auth-pill-text">Signed out</span>
+          </button>
+          <a class="button button-quiet button-small" id="header-login-link" href="#login">Log in</a>
+          <a class="button button-coral button-small" id="header-register-link" href="#register">Register</a>
+        </div>
+        <div class="account-menu" id="account-menu" role="menu" hidden>
+          <button type="button" role="menuitem" id="account-menu-profile">Account</button>
+          <button type="button" role="menuitem" id="account-menu-logout">Log out</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-frame">
+      {% block content %}{% endblock %}
+    </div>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <a class="brand footer-brand" href="/" aria-label="Forum home">forum<span class="brand-dot">.</span></a>
+        <nav aria-label="Footer navigation">
+          <a href="#main-content">Discussions</a>
+          <a href="#account">Account</a>
+        </nav>
+      </div>
+    </footer>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+    <aside class="api-debug" id="api-debug" aria-label="API request status" hidden>
+      <button class="api-debug-toggle" id="api-debug-toggle" type="button" aria-expanded="false" aria-controls="api-debug-drawer">
+        <span class="debug-indicator" aria-hidden="true"></span>
+        <span id="api-debug-summary">API · waiting for request</span>
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="api-debug-drawer" id="api-debug-drawer" hidden>
+        <div class="debug-drawer-heading">
+          <strong>Last API request</strong>
+          <span class="mono" id="api-debug-time"></span>
+        </div>
+        <code class="debug-route" id="api-debug-route">No request yet</code>
+        <pre class="debug-detail" id="api-debug-detail">Request status and FastAPI validation details will appear here.</pre>
+      </div>
+    </aside>
+    <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-description">
+      <form method="dialog" id="confirm-dialog-form">
+        <h2 id="confirm-dialog-title">Confirm action</h2>
+        <p id="confirm-dialog-description"></p>
+        <div class="confirm-dialog-actions">
+          <button class="button button-quiet" type="button" id="confirm-dialog-cancel">Cancel</button>
+          <button class="button button-danger" type="submit" id="confirm-dialog-confirm">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+    <noscript>
+      <div class="noscript-message">JavaScript is required for signing in and loading replies.</div>
+    </noscript>
+  </body>
+</html>

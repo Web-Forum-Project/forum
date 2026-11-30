@@ -22,9 +22,14 @@ def _get_visible_reply(reply_id: int, user: CurrentUser | None) -> dict:
     return reply
 
 
-def _ensure_author(reply: dict, user: CurrentUser) -> None:
-    if reply["author_id"] != user.id and user.role != ROLE_ADMIN:
+def _ensure_reply_author(reply: dict, user: CurrentUser) -> None:
+    if reply["author_id"] != user.id:
         raise AuthorizationError("You can only change your own replies", code="not_reply_author")
+
+
+def _ensure_can_delete_reply(reply: dict, user: CurrentUser) -> None:
+    if reply["author_id"] != user.id and user.role != ROLE_ADMIN:
+        raise AuthorizationError("You can only delete your own replies", code="not_reply_author")
 
 
 
@@ -48,15 +53,22 @@ def get_reply(reply_id: int, user: CurrentUser | None = Depends(get_optional_use
 
 
 @router.put("/replies/{reply_id}", response_model=Reply)
-def update_reply(reply_id: int, data: ReplyUpdate, user: CurrentUser = Depends(require_active_user)):
-    _ensure_author(_get_visible_reply(reply_id, user), user)
+def update_reply(
+    reply_id: int,
+    data: ReplyUpdate,
+    user: CurrentUser = Depends(require_active_user),
+):
+    reply = _get_visible_reply(reply_id, user)
+    if user.role == ROLE_ADMIN:
+        raise AuthorizationError("Admins can delete replies but cannot edit them", code="admin_edit_forbidden")
+    _ensure_reply_author(reply, user)
     reply_service.update(reply_id, data.content)
     return _get_reply_or_404(reply_id)
 
 
 @router.delete("/replies/{reply_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_reply(reply_id: int, user: CurrentUser = Depends(require_active_user)):
-    _ensure_author(_get_visible_reply(reply_id, user), user)
+    _ensure_can_delete_reply(_get_visible_reply(reply_id, user), user)
     reply_service.delete(reply_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
