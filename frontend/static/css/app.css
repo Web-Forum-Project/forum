@@ -7,8 +7,8 @@
   --text-muted: #526B61;
   --accent-mint: #108A68;
   --accent-mint-soft: #E1F5EE;
-  --accent-coral: #F2644E;
-  --accent-coral-hover: #DF513B;
+  --accent-coral: #F49A8B;
+  --accent-coral-hover: #E98576;
   --border: #D5E7E0;
   --mint-deep: #086B50;
   --mint-ink: #0B7659;
@@ -495,7 +495,7 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 .api-debug-toggle > svg { width: 14px; height: 14px; color: var(--text-muted); transition: transform .16s ease; }
 .api-debug.is-open .api-debug-toggle > svg { transform: rotate(180deg); }
 .debug-indicator { background: #8DA096; }
-.api-debug.has-error .debug-indicator { background: var(--accent-coral); }
+.api-debug.has-error .debug-indicator { background: var(--danger); }
 .api-debug.has-success .debug-indicator { background: var(--accent-mint); }
 .api-debug-drawer { padding: 13px; border-top: 1px solid var(--border); }
 .debug-drawer-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
