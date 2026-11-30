@@ -446,7 +446,10 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 .directory-section { border-color: #E9CCC4; }
 .directory-section .compact-heading { margin-bottom: 16px; }
 .admin-badge { padding: 4px 6px; background: var(--coral-soft); color: #973A2E; font-size: 9px; }
-.directory-filters { display: grid; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.directory-search { display: grid; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.directory-search-row { display: flex; align-items: flex-end; gap: 10px; }
+.directory-search-row .field { flex: 1; }
+.directory-search-row .button { min-height: 44px; }
 .directory-results { min-width: 0; margin-top: 14px; }
 .directory-results .list-placeholder { padding: 14px 9px; }
 .user-list { display: grid; }
@@ -631,18 +634,11 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
   padding: 24px;
   border-radius: 12px;
 }
-#standalone-admin-slot .directory-filters {
-  grid-template-columns: minmax(240px, 1fr) 180px 180px auto;
-  align-items: end;
-}
 #standalone-admin-slot .user-list {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 #standalone-admin-slot .user-row {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 16px 0;
 }
 #standalone-admin-slot .directory-section .button-full {
   width: auto;
@@ -674,9 +670,7 @@ body.is-standalone .page-frame {
   .workspace { width: 100%; padding-top: 22px; }
   .sidebar { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .page-heading { align-items: flex-start; padding-top: 6px; }
-  #standalone-admin-slot .directory-filters {
-    grid-template-columns: 1fr;
-  }
+  .directory-search-row { align-items: stretch; flex-direction: column; }
   #standalone-admin-slot .user-list {
     grid-template-columns: 1fr;
   }

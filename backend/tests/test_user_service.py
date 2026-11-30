@@ -237,6 +237,29 @@ def test_search_users_builds_bound_filters_and_pagination(monkeypatch):
     assert "INSTR(LOWER(username)" in captured["count_sql"]
 
 
+def test_search_users_matches_numeric_member_id(monkeypatch):
+    profile = _profile(user_id=42)
+    captured = {}
+
+    def fake_read_one(sql, params):
+        captured["count"] = (sql, params)
+        return {"total": 1}
+
+    def fake_read_query(sql, params):
+        captured["list"] = (sql, params)
+        return [profile]
+
+    monkeypatch.setattr(user_service, "read_one", fake_read_one)
+    monkeypatch.setattr(user_service, "read_query", fake_read_query)
+
+    result = user_service.search_users("42", page_size=2)
+
+    assert result["items"] == [profile]
+    assert "CAST(id AS CHAR) = ?" in captured["count"][0]
+    assert captured["count"][1] == ("42", "42", "42", "42", "42")
+    assert captured["list"][1] == ("42", "42", "42", "42", "42", 2, 0)
+
+
 def test_last_active_admin_cannot_be_removed(monkeypatch):
     admin = {"id": 3, "role": "admin", "is_blocked": False}
     monkeypatch.setattr(user_service, "read_one", lambda *_args: {"total": 1})

@@ -165,13 +165,17 @@ def search_users(
     params: list[str | int | bool] = []
 
     if q is not None and q.strip():
+        query = q.strip()
+        id_filter = " OR CAST(id AS CHAR) = ?" if query.isascii() and query.isdecimal() else ""
         filters.append(
             "(INSTR(LOWER(username), LOWER(?)) > 0 "
             "OR INSTR(LOWER(email), LOWER(?)) > 0 "
             "OR INSTR(LOWER(first_name), LOWER(?)) > 0 "
-            "OR INSTR(LOWER(last_name), LOWER(?)) > 0)"
+            f"OR INSTR(LOWER(last_name), LOWER(?)) > 0{id_filter})"
         )
-        params.extend([q.strip()] * 4)
+        params.extend([query] * 4)
+        if id_filter:
+            params.append(query)
     if role is not None:
         filters.append("role = ?")
         params.append(role)

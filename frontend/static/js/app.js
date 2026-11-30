@@ -5,8 +5,6 @@
   const state = {
     currentUser: null,
     topicId: null,
-    directoryPage: 1,
-    directoryPageSize: 20,
     myVotes: new Map(),
   };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -303,7 +301,6 @@
       adminView.hidden = false;
       mainView.hidden = true;
       document.body.classList.add("is-standalone");
-      if (!$("#directory-results").textContent.trim()) searchUsers(1).catch(() => {});
       return;
     }
 
@@ -325,41 +322,87 @@
     return query ? `?${query}` : "";
   }
 
-  async function searchUsers(page = 1) {
+  async function findUserMatches(query) {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const memberQuery = normalizedQuery.startsWith("@") && !normalizedQuery.slice(1).includes("@")
+      ? normalizedQuery.slice(1)
+      : normalizedQuery;
+
+    const terms = [...new Set(memberQuery.split(/\s+/).filter(Boolean))];
+    if (terms.length > 4) throw new Error("Search using four terms or fewer.");
+    const results = await Promise.all(terms.map((term) => apiFetch(`/api/admin/users${queryString({
+      q: term,
+      page: 1,
+      page_size: 100,
+    })}`)));
+    const candidates = new Map();
+    for (const result of results) {
+      for (const user of result.items) candidates.set(user.id, user);
+    }
+
+    const matches = [...candidates.values()].filter((user) => {
+      const searchableFields = [
+        user.first_name,
+        user.last_name,
+        `${user.first_name} ${user.last_name}`,
+        user.username,
+        user.email,
+        String(user.id),
+      ].map((value) => value.toLocaleLowerCase());
+      return terms.every((term) => searchableFields.some((field) => field.includes(term)));
+    });
+    const scoreUser = (user) => {
+      const fullName = `${user.first_name} ${user.last_name}`.toLocaleLowerCase();
+      const username = user.username.toLocaleLowerCase();
+      const email = user.email.toLocaleLowerCase();
+      const searchableFields = [fullName, username, email];
+      let score = String(user.id) === memberQuery ? 1000 : 0;
+      if (searchableFields.some((field) => field === memberQuery)) score += 100;
+      if (searchableFields.some((field) => field.startsWith(memberQuery))) score += 20;
+      for (const term of terms) {
+        if (searchableFields.some((field) => field.startsWith(term))) score += 2;
+      }
+      return score;
+    };
+
+    return matches
+      .sort((left, right) => scoreUser(right) - scoreUser(left) || left.id - right.id)
+      .slice(0, 2);
+  }
+
+  async function searchUsers() {
     const message = $("#directory-message");
     showMessage(message, "");
     const form = $("#directory-search-form");
+    const query = $("#directory-query").value.trim();
+    const resultsContainer = $("#directory-results");
+    if (!query) {
+      const prompt = document.createElement("p");
+      prompt.className = "list-placeholder";
+      prompt.textContent = "Search for a member to manage their account.";
+      resultsContainer.replaceChildren(prompt);
+      showMessage(message, "Enter a name, username, email, or member ID.");
+      return;
+    }
+
     const wasBusy = form.getAttribute("aria-busy") === "true";
     if (!wasBusy) setBusy(form, true);
-    const formData = new FormData(form);
-    const query = queryString({
-      q: String(formData.get("q") || "").trim(),
-      role: formData.get("role"),
-      is_blocked: formData.get("is_blocked"),
-      page,
-      page_size: state.directoryPageSize,
-    });
     try {
-      const result = await apiFetch(`/api/admin/users${query}`);
-      state.directoryPage = result.page;
-      renderUsers(result.items);
-      renderDirectoryPagination(result);
+      const users = await findUserMatches(query);
+      renderUsers(users);
+      const summary = users.length === 0
+        ? `No members match “${query}”. Try a name, username, email, or ID.`
+        : users.length === 1
+          ? `1 closest match for “${query}”.`
+          : `Showing the 2 closest matches for “${query}”.`;
+      showMessage(message, summary);
     } catch (error) {
       showMessage(message, messageForError(error), true);
-      $("#directory-results").replaceChildren();
-      $("#directory-pagination").hidden = true;
+      resultsContainer.replaceChildren();
       throw error;
     } finally {
       if (!wasBusy) setBusy(form, false);
     }
-  }
-
-  function renderDirectoryPagination(result) {
-    const pageCount = Math.max(1, Math.ceil(result.total / result.page_size));
-    $("#directory-page-label").textContent = `Page ${result.page} of ${pageCount} · ${result.total} members`;
-    $("#directory-previous").disabled = result.page <= 1;
-    $("#directory-next").disabled = result.page >= pageCount;
-    $("#directory-pagination").hidden = result.total === 0;
   }
 
   function makeButton(label, className, action) {
@@ -383,13 +426,7 @@
   function renderUsers(users) {
     const container = $("#directory-results");
     container.replaceChildren();
-    if (!users.length) {
-      const empty = document.createElement("p");
-      empty.className = "list-placeholder";
-      empty.textContent = "No members match these filters.";
-      container.append(empty);
-      return;
-    }
+    if (!users.length) return;
 
     const list = document.createElement("div");
     list.className = "user-list";
@@ -440,7 +477,7 @@
         await runAdminAction(async () => {
           await apiFetch(`/api/admin/users/${user.id}/role`, { method: "PATCH", body: { role: roleSelect.value } });
           showToast(`Updated @${user.username} to ${roleSelect.value}.`);
-          await searchUsers(state.directoryPage);
+          await searchUsers();
         });
       }));
 
@@ -451,7 +488,7 @@
           const action = user.is_blocked ? "unblock" : "block";
           await apiFetch(`/api/admin/users/${user.id}/${action}`, { method: "POST" });
           showToast(`${user.username} is ${user.is_blocked ? "unblocked" : "blocked"}.`);
-          await searchUsers(state.directoryPage);
+          await searchUsers();
         });
       });
       blockButton.disabled = isSelf;
@@ -468,7 +505,7 @@
               await runAdminAction(async () => {
                 await apiFetch(`/api/admin/users/${user.id}`, { method: "DELETE" });
                 showToast(`Deleted @${user.username}.`);
-                await searchUsers(state.directoryPage);
+                await searchUsers();
               });
             },
           });
@@ -489,7 +526,6 @@
     try {
       state.currentUser = await apiFetch("/api/users/me");
       renderAuth();
-      if (state.currentUser.role === "admin" && !state.currentUser.is_blocked) await searchUsers(1);
       applyStandaloneView();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -589,7 +625,9 @@
     const actions = document.createElement("div");
     actions.className = "reply-actions";
     const currentUser = state.currentUser;
-    const canManage = Boolean(currentUser && (currentUser.id === reply.author_id || currentUser.role === "admin"));
+    const isAdmin = currentUser && currentUser.role === "admin";
+    const canEdit = Boolean(currentUser && currentUser.id === reply.author_id && !isAdmin);
+    const canDelete = Boolean(currentUser && (currentUser.id === reply.author_id || isAdmin));
     const canVote = Boolean(currentUser && !currentUser.is_blocked && currentUser.id !== reply.author_id);
     const myVote = state.myVotes.get(reply.id);
 
@@ -657,8 +695,10 @@
     });
     undoVote.hidden = myVote === undefined;
     actions.append(undoVote);
-    if (canManage) {
+    if (canEdit) {
       actions.append(makeButton("Edit", "button button-outline", () => showReplyEditor(article, reply)));
+    }
+    if (canDelete) {
       actions.append(makeButton("Delete", "button button-danger", async () => {
         openConfirmDialog({
           title: "Delete this reply?",
@@ -758,7 +798,6 @@
       if (window.location.hash === "#login") window.location.hash = "";
       $("#login-form").reset();
       showToast(`Welcome back, ${result.user.first_name}.`);
-      if (result.user.role === "admin" && !result.user.is_blocked) await searchUsers(1);
     });
 
     bindForm($("#register-form"), $("#register-message"), async (data) => {
@@ -831,9 +870,7 @@
       });
     });
 
-    bindForm($("#directory-search-form"), $("#directory-message"), async () => searchUsers(1));
-    $("#directory-previous").addEventListener("click", () => runAdminAction(() => searchUsers(state.directoryPage - 1)));
-    $("#directory-next").addEventListener("click", () => runAdminAction(() => searchUsers(state.directoryPage + 1)));
+    bindForm($("#directory-search-form"), $("#directory-message"), async () => searchUsers());
 
     const closeAccountMenu = () => {
       $("#account-menu").hidden = true;

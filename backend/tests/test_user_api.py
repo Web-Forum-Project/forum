@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from backend.core.dependencies import CurrentUser, get_current_user
 from backend.main import app
 from backend.models import user as user_models
-from backend.services import user_service
+from backend.services import reply_service, topic_service, user_service
 
 
 @pytest.fixture
@@ -140,3 +140,59 @@ def test_admin_user_management_routes(api_client, monkeypatch):
     assert role_changes == [(4, 1, "admin")]
     assert block_changes == [(4, 1, True), (4, 1, False)]
     assert deleted_users == [(4, 1)]
+
+
+@pytest.mark.parametrize("reply_author_id", [1, 2])
+def test_admin_cannot_edit_replies_even_when_they_are_the_author(
+    api_client,
+    monkeypatch,
+    reply_author_id,
+):
+    client, identity = api_client
+    identity["user"] = CurrentUser(1, "ana_admin", "admin", False)
+    reply = {"id": 8, "topic_id": 3, "author_id": reply_author_id, "content": "Original reply"}
+    updates = []
+    monkeypatch.setattr(reply_service, "get_by_id", lambda _reply_id: reply)
+    monkeypatch.setattr(topic_service, "get_visible_or_404", lambda *_args: None)
+    monkeypatch.setattr(reply_service, "update", lambda *args: updates.append(args))
+
+    response = client.put("/api/replies/8", json={"content": "Edited reply"})
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "admin_edit_forbidden"
+    assert updates == []
+
+
+def test_admin_can_still_delete_replies(api_client, monkeypatch):
+    client, identity = api_client
+    identity["user"] = CurrentUser(1, "ana_admin", "admin", False)
+    reply = {"id": 8, "topic_id": 3, "author_id": 2, "content": "Reply"}
+    deletions = []
+    monkeypatch.setattr(reply_service, "get_by_id", lambda _reply_id: reply)
+    monkeypatch.setattr(topic_service, "get_visible_or_404", lambda *_args: None)
+    monkeypatch.setattr(reply_service, "delete", lambda reply_id: deletions.append(reply_id))
+
+    response = client.delete("/api/replies/8")
+
+    assert response.status_code == 204
+    assert deletions == [8]
+
+
+def test_member_can_still_edit_their_own_reply(api_client, monkeypatch):
+    client, identity = api_client
+    identity["user"] = CurrentUser(2, "boris", "user", False)
+    reply = {
+        "id": 8,
+        "topic_id": 3,
+        "author_id": 2,
+        "content": "Original reply",
+        "created_at": datetime(2026, 1, 1),
+    }
+    monkeypatch.setattr(reply_service, "get_by_id", lambda _reply_id: reply)
+    monkeypatch.setattr(topic_service, "get_visible_or_404", lambda *_args: None)
+    monkeypatch.setattr(reply_service, "update", lambda _reply_id, content: reply.update(content=content))
+
+    response = client.put("/api/replies/8", json={"content": "Edited reply"})
+
+    assert response.status_code == 200
+    assert response.json()["content"] == "Edited reply"
