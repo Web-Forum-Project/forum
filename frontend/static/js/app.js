@@ -102,6 +102,41 @@
     window.setTimeout(() => toast.remove(), 4800);
   }
 
+  function openConfirmDialog({ title, description, confirmLabel = "Confirm", onConfirm }) {
+    const dialog = $("#confirm-dialog");
+    $("#confirm-dialog-title").textContent = title;
+    $("#confirm-dialog-description").textContent = description;
+    $("#confirm-dialog-confirm").textContent = confirmLabel;
+    $("#confirm-dialog-confirm").className = "button button-danger";
+
+    const cancel = $("#confirm-dialog-cancel");
+    const form = $("#confirm-dialog-form");
+    const closeHandler = () => {
+      form.removeEventListener("submit", submitHandler);
+      cancel.removeEventListener("click", cancelHandler);
+    };
+    const cancelHandler = () => {
+      dialog.close();
+      closeHandler();
+    };
+    const submitHandler = async (event) => {
+      event.preventDefault();
+      $("#confirm-dialog-confirm").disabled = true;
+      try {
+        await onConfirm();
+        dialog.close();
+      } catch (error) {
+        showToast(messageForError(error), true);
+      } finally {
+        $("#confirm-dialog-confirm").disabled = false;
+        closeHandler();
+      }
+    };
+    cancel.addEventListener("click", cancelHandler);
+    form.addEventListener("submit", submitHandler);
+    dialog.showModal();
+  }
+
   function messageForError(error) {
     if (error instanceof ApiError) return error.message;
     return error instanceof Error ? error.message : "Something went wrong. Please try again.";
@@ -140,23 +175,28 @@
   function renderAuth() {
     const user = state.currentUser;
     const pill = $("#auth-pill");
+    const headerLogin = $("#header-login-link");
+    const headerRegister = $("#header-register-link");
     const isAdmin = Boolean(user && user.role === "admin" && !user.is_blocked);
 
     $("#auth-panel").hidden = Boolean(user);
     $("#profile-panel").hidden = !user;
     $("#directory").hidden = !isAdmin;
+    $("#admin-nav-link").hidden = !isAdmin;
     pill.classList.toggle("is-signed-in", Boolean(user));
     pill.classList.toggle("is-admin", isAdmin);
+    pill.hidden = !user;
+    headerLogin.hidden = Boolean(user);
+    headerRegister.hidden = Boolean(user);
 
     if (!user) {
       $("#auth-pill-text").textContent = "Signed out";
-      $("#account-subtitle").textContent = "Sign in to take part";
       $("#reply-create-form").hidden = true;
       return;
     }
 
     $("#auth-pill-text").textContent = user.username;
-    $("#account-subtitle").textContent = isAdmin ? "Administrator account" : "Your profile";
+    pill.setAttribute("aria-label", `Account menu for ${user.username}`);
     $("#profile-name").textContent = `${user.first_name} ${user.last_name}`;
     $("#profile-handle").textContent = `@${user.username}`;
     $("#profile-avatar").textContent = (user.first_name || user.username || "F").slice(0, 1).toUpperCase();
@@ -180,6 +220,100 @@
     $("#register-tab").classList.toggle("is-active", !isLogin);
     $("#login-tab").setAttribute("aria-selected", String(isLogin));
     $("#register-tab").setAttribute("aria-selected", String(!isLogin));
+    $("#login-tab").tabIndex = isLogin ? 0 : -1;
+    $("#register-tab").tabIndex = isLogin ? -1 : 0;
+  }
+
+  let standaloneAdminLocation = null;
+
+  function restoreStandaloneElements() {
+    const directory = $("#directory");
+    if (standaloneAdminLocation && directory.parentElement === $("#standalone-admin-slot")) {
+      standaloneAdminLocation.parent.insertBefore(directory, standaloneAdminLocation.nextSibling);
+    }
+  }
+
+  function applyStandaloneView() {
+    const route = window.location.hash.replace(/^#/, "");
+    const loginView = $("#standalone-login");
+    const adminView = $("#standalone-admin");
+    const mainView = $("#main-content");
+    for (const [id, target] of [["header-login-link", "login"], ["header-register-link", "register"]]) {
+      const link = $(`#${id}`);
+      if (route === target) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+
+    if (route === "login" || route === "register") {
+      if (state.currentUser) {
+        window.location.hash = "account";
+        return;
+      }
+      $("#account-section").hidden = false;
+      $("#account-section .compact-heading").hidden = true;
+      $("#standalone-auth-title").textContent = route === "register" ? "Create your account" : "Welcome back";
+      tabTo(route);
+      loginView.hidden = false;
+      adminView.hidden = true;
+      mainView.hidden = true;
+      document.body.classList.add("is-standalone");
+      window.setTimeout(() => {
+        $(route === "register" ? "#register-first-name" : "#login-identifier").focus();
+      }, 0);
+      return;
+    }
+
+    if (route === "account") {
+      if (!state.currentUser) {
+        window.location.hash = "login";
+        return;
+      }
+      $("#account-section").hidden = false;
+      $("#account-section .compact-heading").hidden = true;
+      $("#auth-panel").hidden = true;
+      $("#profile-panel").hidden = false;
+      $("#standalone-auth-title").textContent = "Your account";
+      loginView.hidden = false;
+      adminView.hidden = true;
+      mainView.hidden = true;
+      document.body.classList.add("is-standalone");
+      return;
+    }
+
+    if (route === "admin") {
+      if (!state.currentUser || state.currentUser.role !== "admin" || state.currentUser.is_blocked) {
+        if (localStorage.getItem(TOKEN_KEY)) {
+          loginView.hidden = true;
+          adminView.hidden = false;
+          mainView.hidden = true;
+          document.body.classList.add("is-standalone");
+          return;
+        }
+        showToast("Admin access is required.", true);
+        window.location.hash = "";
+        return;
+      }
+      if (!standaloneAdminLocation) {
+        const directory = $("#directory");
+        standaloneAdminLocation = { parent: directory.parentElement, nextSibling: directory.nextSibling };
+      }
+      $("#standalone-admin-slot").append($("#directory"));
+      $("#directory").hidden = false;
+      loginView.hidden = true;
+      adminView.hidden = false;
+      mainView.hidden = true;
+      document.body.classList.add("is-standalone");
+      if (!$("#directory-results").textContent.trim()) searchUsers(1).catch(() => {});
+      return;
+    }
+
+    restoreStandaloneElements();
+    $("#account-section").hidden = true;
+    $("#account-section .compact-heading").hidden = false;
+    loginView.hidden = true;
+    adminView.hidden = true;
+    mainView.hidden = false;
+    document.body.classList.remove("is-standalone");
   }
 
   function queryString(values) {
@@ -296,37 +430,47 @@
         option.selected = user.role === role;
         roleSelect.append(option);
       }
-      controls.append(roleSelect, makeButton("Save role", "button button-outline", async () => {
+      const isSelf = Boolean(state.currentUser && user.id === state.currentUser.id);
+      if (isSelf) {
+        roleSelect.disabled = true;
+        roleSelect.title = "You cannot change your own role";
+      }
+      controls.append(roleSelect, makeButton(isSelf ? "Role locked" : "Save role", "button button-outline", async () => {
+        if (isSelf) return;
         await runAdminAction(async () => {
           await apiFetch(`/api/admin/users/${user.id}/role`, { method: "PATCH", body: { role: roleSelect.value } });
-          showToast(`Updated ${user.username} to ${roleSelect.value}.`);
+          showToast(`Updated @${user.username} to ${roleSelect.value}.`);
           await searchUsers(state.directoryPage);
-        });
-      }));
-      controls.append(makeButton("Fetch profile", "button button-quiet", async () => {
-        await runAdminAction(async () => {
-          await apiFetch(`/api/admin/users/${user.id}`);
-          showToast(`Fetched @${user.username} through the admin profile endpoint.`);
         });
       }));
 
       const blockLabel = user.is_blocked ? "Unblock" : "Block";
-      controls.append(makeButton(blockLabel, `button ${user.is_blocked ? "button-outline" : "button-coral"}`, async () => {
+      const blockButton = makeButton(isSelf ? "Self account" : blockLabel, `button ${user.is_blocked ? "button-outline" : "button-danger"}`, async () => {
+        if (isSelf) return;
         await runAdminAction(async () => {
           const action = user.is_blocked ? "unblock" : "block";
           await apiFetch(`/api/admin/users/${user.id}/${action}`, { method: "POST" });
           showToast(`${user.username} is ${user.is_blocked ? "unblocked" : "blocked"}.`);
           await searchUsers(state.directoryPage);
         });
-      }));
+      });
+      blockButton.disabled = isSelf;
+      if (isSelf) blockButton.title = "You cannot block or unblock your own account";
+      controls.append(blockButton);
 
       if (state.currentUser && user.id !== state.currentUser.id) {
         controls.append(makeButton("Delete member", "button button-delete", async () => {
-          if (!window.confirm(`Permanently delete @${user.username}? This cannot be undone.`)) return;
-          await runAdminAction(async () => {
-            await apiFetch(`/api/admin/users/${user.id}`, { method: "DELETE" });
-            showToast(`Deleted @${user.username}.`);
-            await searchUsers(state.directoryPage);
+          openConfirmDialog({
+            title: `Delete @${user.username}?`,
+            description: "This permanently removes the member and cannot be undone.",
+            confirmLabel: "Delete member",
+            onConfirm: async () => {
+              await runAdminAction(async () => {
+                await apiFetch(`/api/admin/users/${user.id}`, { method: "DELETE" });
+                showToast(`Deleted @${user.username}.`);
+                await searchUsers(state.directoryPage);
+              });
+            },
           });
         }));
       }
@@ -346,12 +490,14 @@
       state.currentUser = await apiFetch("/api/users/me");
       renderAuth();
       if (state.currentUser.role === "admin" && !state.currentUser.is_blocked) await searchUsers(1);
+      applyStandaloneView();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         localStorage.removeItem(TOKEN_KEY);
         state.currentUser = null;
         renderAuth();
         showToast("Your session has expired. Please log in again.", true);
+        if (window.location.hash === "#admin") window.location.hash = "";
         return;
       }
       renderAuth();
@@ -359,12 +505,15 @@
     }
   }
 
-  async function runReplyAction(action) {
+  async function runReplyAction(action, article = null) {
     showMessage($("#reply-message"), "");
+    const inline = article ? $(".reply-inline-message", article) : null;
+    if (inline) showMessage(inline, "");
     try {
       await action();
     } catch (error) {
-      showMessage($("#reply-message"), messageForError(error), true);
+      if (inline) showMessage(inline, messageForError(error), true);
+      else showMessage($("#reply-message"), messageForError(error), true);
     }
   }
 
@@ -390,12 +539,23 @@
       event.preventDefault();
       save.disabled = true;
       save.textContent = "Saving…";
+      let inline = $(".reply-inline-message", article);
+      if (!inline) {
+        inline = document.createElement("div");
+        inline.className = "inline-message reply-inline-message";
+        inline.setAttribute("role", "status");
+        article.append(inline);
+      }
+      showMessage(inline, "");
       try {
         await apiFetch(`/api/replies/${reply.id}`, { method: "PUT", body: { content: textarea.value } });
-        showToast(`Updated reply #${reply.id}.`);
-        await loadReplies(state.topicId);
+        reply.content = textarea.value;
+        const content = $(".reply-content", article);
+        content.textContent = textarea.value;
+        form.remove();
+        showMessage(inline, "Reply updated.");
       } catch (error) {
-        showToast(messageForError(error), true);
+        showMessage(inline, messageForError(error), true);
         save.disabled = false;
         save.textContent = "Save edit";
       }
@@ -407,17 +567,21 @@
   function makeReply(reply) {
     const article = document.createElement("article");
     article.className = "reply-item";
+    article.id = `reply-${reply.id}`;
     const meta = document.createElement("div");
     meta.className = "reply-meta";
     const author = document.createElement("span");
     author.className = "reply-author";
-    author.textContent = `Member #${reply.author_id}`;
-    const id = document.createElement("span");
-    id.textContent = `Reply #${reply.id}`;
+    author.textContent = reply.author_username ? `@${reply.author_username}` : `Member ${reply.author_id}`;
     const date = document.createElement("time");
     date.dateTime = reply.created_at;
-    date.textContent = reply.created_at ? new Date(reply.created_at).toLocaleString() : "";
-    meta.append(author, id, date);
+    if (reply.created_at) {
+      const parsed = new Date(reply.created_at);
+      date.textContent = Number.isNaN(parsed.getTime())
+        ? ""
+        : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
+    }
+    meta.append(author, date);
 
     const content = document.createElement("p");
     content.className = "reply-content";
@@ -429,22 +593,50 @@
     const canVote = Boolean(currentUser && !currentUser.is_blocked && currentUser.id !== reply.author_id);
     const myVote = state.myVotes.get(reply.id);
 
-    const upvote = makeButton(`↑ ${reply.upvote}`, "button button-quiet", async () => {
-      await runReplyAction(async () => {
-        await apiFetch(`/api/replies/${reply.id}/vote`, { method: "PUT", body: { vote: 1 } });
-        state.myVotes.set(reply.id, 1);
-        await loadReplies(state.topicId);
-      });
-    });
-    const downvote = makeButton(`↓ ${reply.downvote}`, "button button-quiet", async () => {
-      await runReplyAction(async () => {
-        await apiFetch(`/api/replies/${reply.id}/vote`, { method: "PUT", body: { vote: -1 } });
-        state.myVotes.set(reply.id, -1);
-        await loadReplies(state.topicId);
-      });
-    });
+    const upvote = makeButton(`↑ ${reply.upvote}`, "button button-quiet", () => {});
+    const downvote = makeButton(`↓ ${reply.downvote}`, "button button-quiet", () => {});
+    upvote.setAttribute("aria-label", `Upvote, ${reply.upvote} votes`);
+    downvote.setAttribute("aria-label", `Downvote, ${reply.downvote} votes`);
+    upvote.setAttribute("aria-pressed", String(myVote === 1));
+    downvote.setAttribute("aria-pressed", String(myVote === -1));
     if (myVote === 1) upvote.classList.add("is-voted");
     if (myVote === -1) downvote.classList.add("is-voted");
+
+    let undoVote = null;
+    const updateVoteButtons = () => {
+      const vote = state.myVotes.get(reply.id);
+      upvote.textContent = `↑ ${reply.upvote}`;
+      downvote.textContent = `↓ ${reply.downvote}`;
+      upvote.setAttribute("aria-label", `Upvote, ${reply.upvote} votes`);
+      downvote.setAttribute("aria-label", `Downvote, ${reply.downvote} votes`);
+      upvote.setAttribute("aria-pressed", String(vote === 1));
+      downvote.setAttribute("aria-pressed", String(vote === -1));
+      upvote.classList.toggle("is-voted", vote === 1);
+      downvote.classList.toggle("is-voted", vote === -1);
+      if (undoVote) undoVote.hidden = vote === undefined;
+    };
+    const applyVote = async (vote) => {
+      await runReplyAction(async () => {
+        const previous = state.myVotes.get(reply.id);
+        if (previous === vote) {
+          await apiFetch(`/api/replies/${reply.id}/vote`, { method: "DELETE" });
+          if (vote === 1) reply.upvote = Math.max(0, reply.upvote - 1);
+          if (vote === -1) reply.downvote = Math.max(0, reply.downvote - 1);
+          state.myVotes.delete(reply.id);
+        } else {
+          await apiFetch(`/api/replies/${reply.id}/vote`, { method: "PUT", body: { vote } });
+          if (previous === 1) reply.upvote = Math.max(0, reply.upvote - 1);
+          if (previous === -1) reply.downvote = Math.max(0, reply.downvote - 1);
+          if (vote === 1) reply.upvote += 1;
+          if (vote === -1) reply.downvote += 1;
+          state.myVotes.set(reply.id, vote);
+        }
+        updateVoteButtons();
+        showToast(previous === vote ? "Vote removed." : "Vote recorded.");
+      }, article);
+    };
+    upvote.onclick = () => applyVote(1);
+    downvote.onclick = () => applyVote(-1);
     for (const button of [upvote, downvote]) {
       button.disabled = !canVote;
       if (!currentUser) button.title = "Log in to vote";
@@ -452,39 +644,54 @@
       else if (currentUser.is_blocked) button.title = "Blocked accounts cannot vote";
     }
     actions.append(upvote, downvote);
-    if (currentUser && !currentUser.is_blocked) {
-      actions.append(makeButton("Remove vote", "button button-quiet", async () => {
-        await runReplyAction(async () => {
-          await apiFetch(`/api/replies/${reply.id}/vote`, { method: "DELETE" });
-          state.myVotes.delete(reply.id);
-          await loadReplies(state.topicId);
-        });
-      }));
-    }
+    undoVote = makeButton("Undo vote", "button button-quiet", async () => {
+      await runReplyAction(async () => {
+        await apiFetch(`/api/replies/${reply.id}/vote`, { method: "DELETE" });
+        const previous = state.myVotes.get(reply.id);
+        if (previous === 1) reply.upvote = Math.max(0, reply.upvote - 1);
+        if (previous === -1) reply.downvote = Math.max(0, reply.downvote - 1);
+        state.myVotes.delete(reply.id);
+        updateVoteButtons();
+        showToast("Vote removed.");
+      }, article);
+    });
+    undoVote.hidden = myVote === undefined;
+    actions.append(undoVote);
     if (canManage) {
       actions.append(makeButton("Edit", "button button-outline", () => showReplyEditor(article, reply)));
-      actions.append(makeButton("Delete", "button button-coral", async () => {
-        if (!window.confirm(`Delete reply #${reply.id}?`)) return;
-        await runReplyAction(async () => {
-          await apiFetch(`/api/replies/${reply.id}`, { method: "DELETE" });
-          showToast(`Deleted reply #${reply.id}.`);
-          await loadReplies(state.topicId);
+      actions.append(makeButton("Delete", "button button-danger", async () => {
+        openConfirmDialog({
+          title: "Delete this reply?",
+          description: "This removes the reply and cannot be undone.",
+          confirmLabel: "Delete reply",
+          onConfirm: async () => {
+            await runReplyAction(async () => {
+              await apiFetch(`/api/replies/${reply.id}`, { method: "DELETE" });
+              article.remove();
+              showToast("Reply deleted.");
+            }, article);
+          },
         });
       }));
     }
-    actions.append(makeButton("Fetch reply", "button button-quiet", async () => {
-      await runReplyAction(async () => {
-        await apiFetch(`/api/replies/${reply.id}`);
-        showToast(`Fetched reply #${reply.id}.`);
-      });
-    }));
-    article.append(meta, content, actions);
+    const inline = document.createElement("div");
+    inline.className = "inline-message reply-inline-message";
+    inline.setAttribute("role", "status");
+    inline.hidden = true;
+    article.append(meta, content, actions, inline);
     return article;
   }
 
-  async function loadReplies(topicId) {
+  async function loadReplies(topicId, options = {}) {
     state.topicId = topicId;
     $("#topic-id").value = topicId;
+    if (options.updateUrl !== false) {
+      const url = new URL(window.location.href);
+      if (Number(url.searchParams.get("topic")) !== topicId) {
+        url.searchParams.set("topic", String(topicId));
+        window.history.pushState({ topicId }, "", url);
+      }
+    }
     const list = $("#reply-list");
     list.setAttribute("aria-busy", "true");
     try {
@@ -499,12 +706,12 @@
         for (const reply of replies) list.append(makeReply(reply));
       }
       $("#reply-create-form").hidden = !state.currentUser || state.currentUser.is_blocked;
-      showMessage($("#reply-message"), `${replies.length} ${replies.length === 1 ? "reply" : "replies"} loaded for topic #${topicId}.`);
+      showMessage($("#reply-message"), "");
     } catch (error) {
       list.replaceChildren();
       const empty = document.createElement("p");
       empty.className = "list-placeholder";
-      empty.textContent = "Replies could not be loaded. Check the topic ID and API status.";
+      empty.textContent = "This topic could not be opened. Check the topic ID and try again.";
       list.append(empty);
       showMessage($("#reply-message"), messageForError(error), true);
       throw error;
@@ -514,6 +721,10 @@
   }
 
   function init() {
+    $("#standalone-auth-slot").append($("#account-section"));
+    if (new URLSearchParams(window.location.search).get("debug") === "1") {
+      $("#api-debug").hidden = false;
+    }
     $("#api-debug-toggle").addEventListener("click", () => {
       const button = $("#api-debug-toggle");
       const drawer = $("#api-debug-drawer");
@@ -523,7 +734,18 @@
       $("#api-debug").classList.toggle("is-open", isOpen);
     });
 
-    $$("[data-auth-tab]").forEach((tab) => tab.addEventListener("click", () => tabTo(tab.dataset.authTab)));
+    $$("[data-auth-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        window.location.hash = tab.dataset.authTab;
+      });
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const next = tab.dataset.authTab === "login" ? "register" : "login";
+        window.location.hash = next;
+        $(`[data-auth-tab="${next}"]`).focus();
+      });
+    });
 
     bindForm($("#login-form"), $("#login-message"), async (data) => {
       const result = await apiFetch("/api/auth/login", {
@@ -533,6 +755,7 @@
       localStorage.setItem(TOKEN_KEY, result.access_token);
       state.currentUser = result.user;
       renderAuth();
+      if (window.location.hash === "#login") window.location.hash = "";
       $("#login-form").reset();
       showToast(`Welcome back, ${result.user.first_name}.`);
       if (result.user.role === "admin" && !result.user.is_blocked) await searchUsers(1);
@@ -553,6 +776,7 @@
       $("#register-form").reset();
       tabTo("login");
       showMessage($("#login-message"), "Account created. Log in with your username or email.");
+      window.location.hash = "login";
     });
 
     bindForm($("#profile-edit-form"), $("#profile-message"), async (data) => {
@@ -583,49 +807,75 @@
       state.currentUser = null;
       state.myVotes.clear();
       renderAuth();
+      if (window.location.hash === "#admin" || window.location.hash === "#login" || window.location.hash === "#register" || window.location.hash === "#account") {
+        window.location.hash = "";
+      }
       if (state.topicId) loadReplies(state.topicId).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
       showToast("You’ve logged out.");
     });
 
-    $("#profile-id-lookup").addEventListener("click", async () => {
-      if (!state.currentUser) return;
-      try {
-        await apiFetch(`/api/users/${state.currentUser.id}`);
-        showToast(`Fetched your profile through /api/users/${state.currentUser.id}.`);
-      } catch (error) {
-        showMessage($("#profile-message"), messageForError(error), true);
-      }
-    });
-
     $("#delete-account-button").addEventListener("click", async () => {
-      if (!window.confirm("Permanently delete your account? This cannot be undone.")) return;
-      showMessage($("#account-delete-message"), "");
-      try {
-        await apiFetch("/api/users/me", { method: "DELETE" });
-        localStorage.removeItem(TOKEN_KEY);
-        state.currentUser = null;
-        state.myVotes.clear();
-        renderAuth();
-        showToast("Your account has been deleted.");
-      } catch (error) {
-        showMessage($("#account-delete-message"), messageForError(error), true);
-      }
+      openConfirmDialog({
+        title: "Delete your account?",
+        description: "This permanently removes your account and cannot be undone.",
+        confirmLabel: "Delete account",
+        onConfirm: async () => {
+          showMessage($("#account-delete-message"), "");
+          await apiFetch("/api/users/me", { method: "DELETE" });
+          localStorage.removeItem(TOKEN_KEY);
+          state.currentUser = null;
+          state.myVotes.clear();
+          renderAuth();
+          showToast("Your account has been deleted.");
+        },
+      });
     });
 
     bindForm($("#directory-search-form"), $("#directory-message"), async () => searchUsers(1));
     $("#directory-previous").addEventListener("click", () => runAdminAction(() => searchUsers(state.directoryPage - 1)));
     $("#directory-next").addEventListener("click", () => runAdminAction(() => searchUsers(state.directoryPage + 1)));
-    $("#global-search-form").addEventListener("submit", async (event) => {
+
+    const closeAccountMenu = () => {
+      $("#account-menu").hidden = true;
+      $("#auth-pill").setAttribute("aria-expanded", "false");
+    };
+    $("#auth-pill").addEventListener("click", () => {
+      const menu = $("#account-menu");
+      const open = menu.hidden;
+      menu.hidden = !open;
+      $("#auth-pill").setAttribute("aria-expanded", String(open));
+      if (open) $("#account-menu-profile").focus();
+    });
+    $("#account-menu-profile").addEventListener("click", () => {
+      closeAccountMenu();
+      window.location.hash = "account";
+    });
+    $("#account-menu-logout").addEventListener("click", () => {
+      closeAccountMenu();
+      $("#logout-button").click();
+    });
+    document.addEventListener("click", (event) => {
+      if (!$("#account-menu").hidden && !event.target.closest("#auth-pill, #account-menu")) closeAccountMenu();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !$("#account-menu").hidden) {
+        closeAccountMenu();
+        $("#auth-pill").focus();
+      }
+    });
+
+    $("#topic-search-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      const query = $("#global-search").value.trim();
+      const query = $("#topic-search").value.trim();
       if (!query) return;
-      if (!state.currentUser || state.currentUser.role !== "admin" || state.currentUser.is_blocked) {
-        showToast("User search is available to active admins only. There is no public thread-search endpoint.", true);
+      const topicId = Number(query);
+      if (Number.isSafeInteger(topicId) && topicId > 0) {
+        window.location.hash = "";
+        await loadReplies(topicId).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+        $("#reply-tools").scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
-      $("#directory-query").value = query;
-      $("#directory").scrollIntoView({ behavior: "smooth", block: "start" });
-      await runAdminAction(() => searchUsers(1));
+      showToast("Topic title search needs the topics API. Enter a topic ID for now.", true);
     });
 
     bindForm($("#topic-lookup-form"), $("#reply-message"), async (data) => {
@@ -646,6 +896,22 @@
     });
 
     renderAuth();
+    const initialTopic = Number(new URLSearchParams(window.location.search).get("topic"));
+    if (Number.isSafeInteger(initialTopic) && initialTopic > 0) {
+      loadReplies(initialTopic, { updateUrl: false }).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+    }
+    window.addEventListener("hashchange", applyStandaloneView);
+    applyStandaloneView();
+    window.addEventListener("popstate", (event) => {
+      const topicId = event.state?.topicId || Number(new URLSearchParams(window.location.search).get("topic"));
+      if (Number.isSafeInteger(topicId) && topicId > 0) {
+        loadReplies(topicId, { updateUrl: false }).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+      } else {
+        state.topicId = null;
+        $("#topic-id").value = "";
+        $("#reply-list").replaceChildren();
+      }
+    });
     restoreSession().catch((error) => showToast(messageForError(error), true));
   }
 

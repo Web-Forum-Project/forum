@@ -3,23 +3,50 @@
 {% block title %}Forum · Conversation, carefully kept{% endblock %}
 
 {% block content %}
+<main id="standalone-login" class="standalone-login" hidden>
+  <section class="standalone-auth-card" aria-labelledby="standalone-auth-title">
+    <a class="brand standalone-brand" href="/" aria-label="Forum home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <path d="M5 7.5h18M5 14h12M5 20.5h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="21" cy="20.5" r="2" fill="currentColor"/>
+        </svg>
+      </span>
+      <span>forum<span class="brand-dot">.</span></span>
+    </a>
+    <div>
+      <h1 id="standalone-auth-title">Welcome back</h1>
+    </div>
+    <div id="standalone-auth-slot"></div>
+  </section>
+</main>
+
+<main id="standalone-admin" class="standalone-admin" hidden>
+  <div class="standalone-admin-heading">
+    <div>
+      <h1>Admin panel</h1>
+      <p>Manage members, roles, access, and account removal.</p>
+    </div>
+    <a class="button button-quiet" href="/">Back to discussions</a>
+  </div>
+  <div id="standalone-admin-slot"></div>
+</main>
+
 <main id="main-content" class="workspace">
   <section class="primary-column" aria-label="Forum workspace">
     <header class="page-heading">
       <div>
-        <p class="date-line mono">A place for thoughtful exchange</p>
-        <h1>Conversation, carefully kept.</h1>
-        <p class="lead">A quieter corner of the internet for questions worth sitting with.</p>
+        <h1>Latest discussions</h1>
+        <p class="lead">A quieter place for questions worth sitting with and answers worth sharing.</p>
       </div>
     </header>
 
     <section class="feed-section" aria-labelledby="feed-title">
       <div class="section-heading">
         <div>
-          <h2 id="feed-title">The conversation</h2>
-          <p>Recent threads from the community</p>
+          <h2 id="feed-title">Discussions</h2>
+          <p>Community conversations</p>
         </div>
-        <span class="availability-tag"><span class="availability-dot"></span> Feed unavailable</span>
       </div>
       <div class="feed-empty">
         <div class="empty-mark" aria-hidden="true">
@@ -29,32 +56,30 @@
           </svg>
         </div>
         <div class="feed-empty-copy">
-          <h3>Threads aren’t exposed by the current API</h3>
-          <p>The existing topic routes are unfinished and aren’t mounted. This page won’t invent a feed or sample posts. You can still use the working reply endpoints below when you have a topic ID.</p>
+          <h3>No discussion feed yet</h3>
+          <p>The community feed is not available on this page. If you have a topic link or topic ID, open it below to join the conversation.</p>
         </div>
-        <span class="endpoint-chip mono">/api/topic · not mounted</span>
       </div>
     </section>
 
     <section class="reply-section" id="reply-tools" aria-labelledby="reply-title">
       <div class="section-heading">
         <div>
-          <h2 id="reply-title">Reply workspace</h2>
-          <p>Read and manage replies for an existing topic</p>
+          <h2 id="reply-title">Replies</h2>
+          <p>Open a topic to read and join its discussion</p>
         </div>
-        <span class="method-tag mono">GET · POST · PUT · DELETE</span>
       </div>
 
       <form class="topic-lookup" id="topic-lookup-form">
         <div class="field grow">
           <label for="topic-id">Topic ID</label>
-          <input id="topic-id" name="topic_id" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter an existing topic ID" required>
+          <input id="topic-id" name="topic_id" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter a topic ID" required>
         </div>
-        <button class="button button-mint" type="submit" data-submit data-loading="Loading…">Load replies</button>
+        <button class="button button-coral" type="submit" data-submit data-loading="Loading…">Open topic</button>
       </form>
       <div class="inline-message" id="reply-message" role="status" hidden></div>
 
-      <div class="reply-list" id="reply-list" aria-live="polite">
+      <div class="reply-list" id="reply-list">
         <div class="list-placeholder">
           <span class="placeholder-line"></span>
           <p>Replies will appear here after you load a topic.</p>
@@ -73,11 +98,11 @@
     </section>
   </section>
 
-  <aside class="sidebar" aria-label="Account and community controls">
-    <section class="side-section account-section" aria-labelledby="account-title">
+  <aside class="sidebar" aria-label="Administration" hidden>
+    <section class="side-section account-section" id="account-section" aria-labelledby="account-title" hidden>
       <div class="section-heading compact-heading">
         <div>
-          <h2 id="account-title">Your corner</h2>
+          <h2 id="account-title">Account</h2>
           <p id="account-subtitle">Sign in to take part</p>
         </div>
         <span class="mini-mark" aria-hidden="true">
@@ -127,7 +152,7 @@
           <div class="field">
             <label for="register-password">Password</label>
             <input id="register-password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
-            <span class="field-hint">At least 8 characters; maximum 72 UTF-8 bytes.</span>
+            <span class="field-hint">Use 8–72 characters.</span>
           </div>
           <button class="button button-mint button-full" type="submit" data-submit data-loading="Creating account…">Create account</button>
           <div class="inline-message" id="register-message" role="status" hidden></div>
@@ -148,7 +173,6 @@
           <div><dt>Email</dt><dd id="profile-email"></dd></div>
           <div><dt>Member since</dt><dd class="mono" id="profile-created"></dd></div>
         </dl>
-        <button class="button button-quiet button-small button-full" id="profile-id-lookup" type="button">Fetch profile by ID</button>
         <div class="profile-blocked" id="profile-blocked" hidden>Your account is blocked. You can view replies, but write actions are restricted.</div>
         <form class="profile-edit-form" id="profile-edit-form">
           <h3>Edit your details</h3>
@@ -184,7 +208,7 @@
             <button class="button button-outline button-full" type="submit" data-submit data-loading="Updating…">Update password</button>
             <div class="inline-message" id="password-message" role="status" hidden></div>
           </form>
-          <button class="button button-coral button-full" id="delete-account-button" type="button">Delete my account</button>
+          <button class="button button-danger button-full" id="delete-account-button" type="button">Delete my account</button>
           <div class="inline-message" id="account-delete-message" role="status" hidden></div>
         </details>
         <button class="button button-quiet button-full logout-button" id="logout-button" type="button">Log out</button>
@@ -225,7 +249,7 @@
         <button class="button button-mint button-full" type="submit" data-submit data-loading="Searching…">Search members</button>
       </form>
       <div class="inline-message" id="directory-message" role="status" hidden></div>
-      <div class="directory-results" id="directory-results" aria-live="polite">
+      <div class="directory-results" id="directory-results">
         <p class="list-placeholder">Search to view members.</p>
       </div>
       <div class="pagination" id="directory-pagination" hidden>
@@ -235,18 +259,6 @@
       </div>
     </section>
 
-    <section class="api-boundary" aria-labelledby="api-boundary-title">
-      <span class="boundary-mark" aria-hidden="true">
-        <svg viewBox="0 0 20 20" fill="none">
-          <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.4"/>
-          <path d="M10 9v4M10 6.2v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-        </svg>
-      </span>
-      <div>
-        <h3 id="api-boundary-title">Working within the API</h3>
-        <p>Authentication, profile, admin user management, and replies are wired. Topic feed, thread search, and topic creation are not currently available.</p>
-      </div>
-    </section>
   </aside>
 </main>
 {% endblock %}
