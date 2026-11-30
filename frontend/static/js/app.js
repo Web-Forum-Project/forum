@@ -5,6 +5,7 @@
   const state = {
     currentUser: null,
     topicId: null,
+    loadedTopicId: null,
     myVotes: new Map(),
   };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -210,8 +211,17 @@
     $("#reply-create-form").hidden = !state.topicId || user.is_blocked;
   }
 
+  function animateEntrance(element, { duration = 200, delay = 0, distance = 5 } = {}) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    element.animate(
+      [{ opacity: 0, transform: `translateY(${distance}px)` }, { opacity: 1, transform: "translateY(0)" }],
+      { duration, delay, easing: "ease-out" },
+    );
+  }
+
   function tabTo(tabName) {
     const isLogin = tabName === "login";
+    const activeForm = isLogin ? $("#login-form") : $("#register-form");
     $("#login-form").hidden = !isLogin;
     $("#register-form").hidden = isLogin;
     $("#login-tab").classList.toggle("is-active", isLogin);
@@ -220,6 +230,7 @@
     $("#register-tab").setAttribute("aria-selected", String(!isLogin));
     $("#login-tab").tabIndex = isLogin ? 0 : -1;
     $("#register-tab").tabIndex = isLogin ? -1 : 0;
+    animateEntrance(activeForm);
   }
 
   let standaloneAdminLocation = null;
@@ -737,13 +748,21 @@
     try {
       const replies = await apiFetch(`/api/topics/${topicId}/replies`);
       list.replaceChildren();
+      const shouldAnimateReplies = state.loadedTopicId !== topicId;
+      state.loadedTopicId = topicId;
       if (!replies.length) {
         const empty = document.createElement("p");
         empty.className = "list-placeholder";
         empty.textContent = "No replies yet. Start the conversation with a reply.";
         list.append(empty);
       } else {
-        for (const reply of replies) list.append(makeReply(reply));
+        for (const [index, reply] of replies.entries()) {
+          const article = makeReply(reply);
+          if (shouldAnimateReplies) {
+            animateEntrance(article, { duration: 220, delay: Math.min(index, 5) * 35, distance: 7 });
+          }
+          list.append(article);
+        }
       }
       $("#reply-create-form").hidden = !state.currentUser || state.currentUser.is_blocked;
       showMessage($("#reply-message"), "");
