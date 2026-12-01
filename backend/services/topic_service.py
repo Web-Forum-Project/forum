@@ -5,7 +5,6 @@ from backend.db.database import read_one, read_query, insert_query, update_query
 from backend.models.topic import TopicUpdate
 
 
-
 def get_all_topics():
     return read_query(
         "SELECT id, author_id, title, content, is_locked, is_private, best_reply_id, created_at "
