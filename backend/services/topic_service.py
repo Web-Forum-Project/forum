@@ -1,8 +1,16 @@
 """Topic lookups and access checks, shared by the topic and reply routers."""
 from backend.core.dependencies import CurrentUser, ROLE_ADMIN
 from backend.core.exceptions import AuthorizationError, NotFoundError
-from backend.db.database import read_one
+from backend.db.database import read_one, read_query, insert_query, update_query
+from backend.models.topic import TopicUpdate
 
+
+
+def get_all_topics():
+    return read_query(
+        "SELECT id, author_id, title, content, is_locked, is_private, best_reply_id, created_at "
+        "FROM topics"
+    )
 
 def get_by_id(topic_id: int) -> dict | None:
     return read_one(
@@ -18,6 +26,48 @@ def get_or_404(topic_id: int) -> dict:
         raise NotFoundError("Topic not found")
     return topic
 
+
+def create_topic(topic_data, user_id) -> dict:
+    topic_id = insert_query(
+        "INSERT INTO topics (author_id, title, content) VALUES (?, ?, ?)",
+        (user_id, topic_data.title, topic_data.content),
+    )
+    return get_by_id(topic_id)
+
+def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
+    topic = get_or_404(topic_id)
+
+    if topic["author_id"] != user.id and user.role != ROLE_ADMIN:
+        raise AuthorizationError("You cannot edit this topic")
+
+    ensure_not_locked(topic)
+
+    updates = topic_data.model_dump(exclude_unset=True)
+    updates = {key: value for key, value in updates.items() if value is not None}
+
+    if not updates:
+        return topic
+
+    set_clause = ", ".join(f"{key} = ?" for key in updates)
+
+    update_query(
+        f"UPDATE topics SET {set_clause} WHERE id = ?",
+        (*updates.values(), topic_id),
+    )
+
+    return get_by_id(topic_id)
+
+def del_topic(topic_id: int, user: CurrentUser) -> None:
+    topic = get_or_404(topic_id)
+
+    # Only the author or an admin can delete the topic
+    if topic["author_id"] != user.id and user.role != ROLE_ADMIN:
+        raise AuthorizationError("You cannot delete this topic")
+
+    update_query(
+        "DELETE FROM topics WHERE id = ?",
+        (topic_id,),
+    )
 
 def is_accepted_member(topic_id: int, user_id: int) -> bool:
     return read_one(
