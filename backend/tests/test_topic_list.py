@@ -1,0 +1,62 @@
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.core.dependencies import CurrentUser, get_optional_user
+from backend.main import app
+from backend.services import topic_service
+
+
+def _topic(topic_id: int, *, author_id: int = 1, is_private: bool = False) -> dict:
+    return {
+        "id": topic_id,
+        "author_id": author_id,
+        "title": f"Topic {topic_id}",
+        "content": "x" * 32,
+        "is_locked": False,
+        "is_private": is_private,
+        "best_reply_id": None,
+        "created_at": datetime(2026, 1, 1),
+    }
+
+
+ROWS = [
+    _topic(1),
+    _topic(2, author_id=2, is_private=True),
+]
+
+
+@pytest.fixture
+def topics(monkeypatch):
+    monkeypatch.setattr(
+        topic_service,
+        "read_query",
+        lambda *args, **kwargs: [dict(row) for row in ROWS],
+    )
+
+
+def test_anonymous_listing_hides_private_topics(topics):
+    assert [topic["id"] for topic in topic_service.get_all_topics()] == [1]
+
+
+def test_author_sees_own_private_topic(topics):
+    author = CurrentUser(2, "boris", "user", False)
+    assert [topic["id"] for topic in topic_service.get_all_topics(author)] == [1, 2]
+
+
+def test_admin_sees_private_topics(topics):
+    admin = CurrentUser(9, "anna", "admin", False)
+    assert [topic["id"] for topic in topic_service.get_all_topics(admin)] == [1, 2]
+
+
+def test_topic_list_endpoint_omits_private_topics(topics):
+    app.dependency_overrides[get_optional_user] = lambda: None
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/topic")
+    finally:
+        app.dependency_overrides.pop(get_optional_user, None)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()["items"]] == [1]

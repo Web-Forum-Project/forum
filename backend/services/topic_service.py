@@ -5,11 +5,13 @@ from backend.db.database import read_one, read_query, insert_query, update_query
 from backend.models.topic import TopicUpdate
 
 
-def get_all_topics():
-    return read_query(
+def get_all_topics(user: CurrentUser | None = None) -> list[dict]:
+    """Topics the caller may see; private ones are hidden unless can_view allows."""
+    topics = read_query(
         "SELECT id, author_id, title, content, is_locked, is_private, best_reply_id, created_at "
         "FROM topics"
     )
+    return [topic for topic in topics if can_view(topic, user)]
 
 def get_by_id(topic_id: int) -> dict | None:
     return read_one(

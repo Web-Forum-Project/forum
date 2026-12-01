@@ -1,14 +1,14 @@
 from fastapi import APIRouter, status, Depends
 
-from backend.core.dependencies import CurrentUser, get_current_user
+from backend.core.dependencies import CurrentUser, get_current_user, get_optional_user
 from backend.models.topic import TopicCreate, TopicListResponse, TopicUpdate, Topic
 from backend.services.topic_service import get_all_topics, get_or_404, create_topic, del_topic, topic_edit
 
 router_topic = APIRouter(prefix="/topic", tags=["topic"])
 
 @router_topic.get("",response_model=TopicListResponse, status_code=status.HTTP_200_OK)
-def all_topics():
-    topics = get_all_topics()
+def all_topics(user: CurrentUser | None = Depends(get_optional_user)):
+    topics = get_all_topics(user)
     return {
         "items": topics,
         "total": len(topics),
