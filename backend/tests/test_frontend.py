@@ -13,6 +13,8 @@ def test_frontend_page_and_static_assets_are_served():
     assert "text/html" in page.headers["content-type"]
     assert 'id="main-content"' in page.text
     assert 'id="reply-create-form"' in page.text
+    assert 'id="topic-list"' in page.text
+    assert 'id="new-topic-toggle"' in page.text
     assert "/static/css/app.css" in page.text
     assert stylesheet.status_code == 200
     assert "--accent-coral: #F2644E" in stylesheet.text

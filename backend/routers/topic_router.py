@@ -26,7 +26,7 @@ def topic_create(topic_data: TopicCreate, user: CurrentUser = Depends(get_curren
     new_topic = create_topic(topic_data, user.id)
     return new_topic
 
-@router_topic.patch("/edit/{topic_id}", status_code=status.HTTP_200_OK)
+@router_topic.patch("/edit/{topic_id}", status_code=status.HTTP_200_OK, response_model=Topic)
 def edit_topic(topic_id: int, topic_data: TopicUpdate, user: CurrentUser=  Depends(get_current_user)):
     return topic_edit(topic_id, topic_data, user)
 

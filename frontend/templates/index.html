@@ -45,44 +45,86 @@
       <div class="section-heading">
         <div>
           <h2 id="feed-title">Discussions</h2>
-          <p>Community conversations</p>
+          <p id="feed-subtitle">Community conversations</p>
         </div>
+        <button class="button button-coral button-small" id="new-topic-toggle" type="button" aria-expanded="false" aria-controls="topic-create-form" hidden>New discussion</button>
       </div>
-      <div class="feed-empty">
-        <div class="empty-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" fill="none">
-            <path d="M9 10.5h30v22H23l-9 7v-7H9v-22Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-            <path d="M16 18h16M16 24h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
+
+      <form class="topic-composer" id="topic-create-form" hidden>
+        <div class="field">
+          <label for="topic-title">Title</label>
+          <input id="topic-title" name="title" type="text" minlength="16" maxlength="128" placeholder="A clear question or subject" required>
+          <span class="field-hint">16–128 characters</span>
         </div>
-        <div class="feed-empty-copy">
-          <h3>No discussion feed yet</h3>
-          <p>The community feed is not available on this page. If you have a topic link or topic ID, open it below to join the conversation.</p>
+        <div class="field">
+          <label for="topic-content">Opening post</label>
+          <textarea id="topic-content" name="content" minlength="32" maxlength="8192" rows="4" placeholder="Give people the context they need to answer well…" required></textarea>
+          <span class="field-hint">32–8,192 characters</span>
         </div>
+        <div class="composer-footer">
+          <span class="field-hint">New discussions are public. You can make one private after publishing.</span>
+          <div class="composer-actions">
+            <button class="button button-quiet" id="topic-create-cancel" type="button">Cancel</button>
+            <button class="button button-coral" type="submit" data-submit data-loading="Publishing…">Publish topic</button>
+          </div>
+        </div>
+        <div class="inline-message" id="topic-create-message" role="status" hidden></div>
+      </form>
+
+      <div class="topic-list" id="topic-list" aria-live="polite" aria-busy="false">
+        <p class="list-placeholder">Loading discussions…</p>
       </div>
+      <div class="inline-message" id="feed-message" role="status" hidden></div>
     </section>
 
     <section class="reply-section" id="reply-tools" aria-labelledby="reply-title">
       <div class="section-heading">
         <div>
           <h2 id="reply-title">Replies</h2>
-          <p>Open a topic to read and join its discussion</p>
+          <p id="reply-subtitle">Open a discussion to read and join it</p>
         </div>
       </div>
 
-      <form class="topic-lookup" id="topic-lookup-form">
-        <div class="field grow">
-          <label for="topic-id">Topic ID</label>
-          <input id="topic-id" name="topic_id" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter a topic ID" required>
-        </div>
-        <button class="button button-coral" type="submit" data-submit data-loading="Loading…">Open topic</button>
-      </form>
+      <article class="topic-detail" id="topic-detail" hidden>
+        <div class="topic-detail-badges" id="topic-detail-badges"></div>
+        <h3 id="topic-detail-title"></h3>
+        <p class="topic-detail-meta" id="topic-detail-meta"></p>
+        <p class="topic-detail-content" id="topic-detail-content"></p>
+        <div class="topic-detail-actions" id="topic-detail-actions"></div>
+        <form class="topic-edit-form" id="topic-edit-form" hidden>
+          <div class="field">
+            <label for="topic-edit-title">Title</label>
+            <input id="topic-edit-title" name="title" type="text" minlength="16" maxlength="128" required>
+          </div>
+          <div class="field">
+            <label for="topic-edit-content">Opening post</label>
+            <textarea id="topic-edit-content" name="content" minlength="32" maxlength="8192" rows="4" required></textarea>
+          </div>
+          <label class="checkbox-field">
+            <input id="topic-edit-private" name="is_private" type="checkbox">
+            <span>Private discussion — only you, admins, and accepted members can see it.</span>
+          </label>
+          <div class="composer-actions">
+            <button class="button button-quiet" id="topic-edit-cancel" type="button">Cancel</button>
+            <button class="button button-mint" type="submit" data-submit data-loading="Saving…">Save changes</button>
+          </div>
+          <div class="inline-message" id="topic-edit-message" role="status" hidden></div>
+        </form>
+        <div class="inline-message" id="topic-detail-message" role="status" hidden></div>
+      </article>
+
+      <div class="topic-placeholder" id="topic-placeholder">
+        <p class="list-placeholder">Pick a discussion from the feed above, or search by title or topic ID.</p>
+      </div>
+
+      <div class="topic-locked-notice" id="topic-locked-notice" hidden>This discussion is locked. New replies are closed, but you can still read it.</div>
+
       <div class="inline-message" id="reply-message" role="status" hidden></div>
 
       <div class="reply-list" id="reply-list">
         <div class="list-placeholder">
           <span class="placeholder-line"></span>
-          <p>Replies will appear here after you load a topic.</p>
+          <p>Replies will appear here after you open a discussion.</p>
         </div>
       </div>
 

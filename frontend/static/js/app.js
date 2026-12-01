@@ -5,6 +5,9 @@
   const state = {
     currentUser: null,
     topicId: null,
+    topic: null,
+    topics: [],
+    topicQuery: "",
     myVotes: new Map(),
   };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -189,7 +192,8 @@
 
     if (!user) {
       $("#auth-pill-text").textContent = "Signed out";
-      $("#reply-create-form").hidden = true;
+      renderTopicDetail();
+      syncComposers();
       return;
     }
 
@@ -207,7 +211,8 @@
     $("#profile-first-name").value = user.first_name;
     $("#profile-last-name").value = user.last_name;
     $("#profile-edit-email").value = user.email;
-    $("#reply-create-form").hidden = !state.topicId || user.is_blocked;
+    renderTopicDetail();
+    syncComposers();
   }
 
   function tabTo(tabName) {
@@ -722,16 +727,286 @@
     return article;
   }
 
-  async function loadReplies(topicId, options = {}) {
-    state.topicId = topicId;
-    $("#topic-id").value = topicId;
+  function formatDate(value) {
+    if (!value) return "";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return "";
+    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
+  }
+
+  function topicBadge(label, variant) {
+    const badge = document.createElement("span");
+    badge.className = `badge ${variant}`;
+    badge.textContent = label;
+    return badge;
+  }
+
+  function emptyFeed(title, description) {
+    const empty = document.createElement("div");
+    empty.className = "feed-empty";
+    const mark = document.createElement("div");
+    mark.className = "empty-mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.innerHTML = '<svg viewBox="0 0 48 48" fill="none"><path d="M9 10.5h30v22H23l-9 7v-7H9v-22Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 18h16M16 24h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    const copy = document.createElement("div");
+    copy.className = "feed-empty-copy";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    const paragraph = document.createElement("p");
+    paragraph.textContent = description;
+    copy.append(heading, paragraph);
+    empty.append(mark, copy);
+    return empty;
+  }
+
+  function topicMatchesQuery(topic, query) {
+    const needle = query.trim().toLocaleLowerCase();
+    if (!needle) return true;
+    return [topic.title, topic.content].some((value) => String(value).toLocaleLowerCase().includes(needle));
+  }
+
+  function makeTopicCard(topic) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "topic-card";
+    card.dataset.topicId = String(topic.id);
+    card.setAttribute("aria-label", `Open discussion: ${topic.title}`);
+    card.addEventListener("click", () => {
+      openTopic(topic.id).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+    });
+
+    const title = document.createElement("span");
+    title.className = "topic-card-title";
+    title.textContent = topic.title;
+
+    const badges = document.createElement("span");
+    badges.className = "topic-card-badges";
+    if (topic.is_private) badges.append(topicBadge("Private", "badge-private"));
+    if (topic.is_locked) badges.append(topicBadge("Locked", "badge-locked"));
+
+    const plainText = String(topic.content || "").replace(/\s+/g, " ").trim();
+    const excerpt = document.createElement("span");
+    excerpt.className = "topic-card-excerpt";
+    excerpt.textContent = plainText.length > 180 ? `${plainText.slice(0, 180)}…` : plainText;
+
+    const meta = document.createElement("span");
+    meta.className = "topic-card-meta";
+    meta.textContent = [`Member #${topic.author_id}`, formatDate(topic.created_at), `Topic #${topic.id}`]
+      .filter(Boolean)
+      .join(" · ");
+
+    card.append(title);
+    if (badges.childElementCount) card.append(badges);
+    card.append(excerpt, meta);
+    return card;
+  }
+
+  function renderTopics() {
+    const container = $("#topic-list");
+    container.replaceChildren();
+    const query = state.topicQuery;
+
+    if (!state.topics.length) {
+      $("#feed-subtitle").textContent = "Community conversations";
+      container.append(emptyFeed("No discussions yet", "Start the first conversation with the “New discussion” button."));
+      return;
+    }
+
+    const visible = state.topics.filter((topic) => topicMatchesQuery(topic, query));
+    $("#feed-subtitle").textContent = query
+      ? `${visible.length} of ${state.topics.length} discussions match “${query}”`
+      : `${state.topics.length} ${state.topics.length === 1 ? "discussion" : "discussions"}`;
+
+    if (!visible.length) {
+      container.append(emptyFeed("No matches", `Nothing matches “${query}”. Clear the search to see every discussion.`));
+      return;
+    }
+
+    for (const topic of visible) container.append(makeTopicCard(topic));
+    markActiveTopic();
+  }
+
+  function markActiveTopic() {
+    $$(".topic-card").forEach((card) => {
+      const active = Number(card.dataset.topicId) === state.topicId;
+      card.classList.toggle("is-active", active);
+      if (active) card.setAttribute("aria-current", "true");
+      else card.removeAttribute("aria-current");
+    });
+  }
+
+  function renderTopicDetail() {
+    const topic = state.topic;
+    $("#topic-detail").hidden = !topic;
+    $("#topic-placeholder").hidden = Boolean(topic);
+    const actions = $("#topic-detail-actions");
+    actions.replaceChildren();
+    if (!topic) {
+      $("#topic-edit-form").hidden = true;
+      return;
+    }
+
+    $("#topic-detail-title").textContent = topic.title;
+    $("#topic-detail-content").textContent = topic.content;
+    $("#topic-detail-meta").textContent = [
+      `Topic #${topic.id}`,
+      `Member #${topic.author_id}`,
+      formatDate(topic.created_at),
+    ].filter(Boolean).join(" · ");
+
+    const badges = $("#topic-detail-badges");
+    badges.replaceChildren();
+    if (topic.is_private) badges.append(topicBadge("Private", "badge-private"));
+    if (topic.is_locked) badges.append(topicBadge("Locked", "badge-locked"));
+
+    const user = state.currentUser;
+    const canManage = Boolean(user && (user.role === "admin" || user.id === topic.author_id));
+    if (!canManage || user.is_blocked) return;
+
+    if (!topic.is_locked) {
+      actions.append(makeButton("Edit", "button button-outline", showTopicEditor));
+      actions.append(makeButton(
+        topic.is_private ? "Make public" : "Make private",
+        "button button-quiet",
+        () => runTopicAction($("#topic-detail-message"), async () => {
+          const updated = await apiFetch(`/api/topic/edit/${topic.id}`, {
+            method: "PATCH",
+            body: { is_private: !topic.is_private },
+          });
+          state.topic = updated;
+          renderTopicDetail();
+          await loadTopics();
+          showToast(updated.is_private ? "Discussion is now private." : "Discussion is now public.");
+        }),
+      ));
+    }
+    actions.append(makeButton("Delete", "button button-danger", () => {
+      openConfirmDialog({
+        title: "Delete this discussion?",
+        description: "This removes the topic and all of its replies. It cannot be undone.",
+        confirmLabel: "Delete discussion",
+        onConfirm: async () => {
+          await apiFetch(`/api/topic/delete/${topic.id}`, { method: "DELETE" });
+          clearTopicView();
+          await loadTopics();
+          showToast("Discussion deleted.");
+        },
+      });
+    }));
+  }
+
+  async function loadTopics() {
+    const list = $("#topic-list");
+    list.setAttribute("aria-busy", "true");
+    try {
+      const payload = await apiFetch("/api/topic");
+      state.topics = Array.isArray(payload.items) ? payload.items : [];
+      renderTopics();
+      showMessage($("#feed-message"), "");
+    } catch (error) {
+      state.topics = [];
+      renderTopics();
+      showMessage($("#feed-message"), `Could not load discussions: ${messageForError(error)}`, true);
+    } finally {
+      list.removeAttribute("aria-busy");
+    }
+  }
+
+  async function openTopic(topicId, options = {}) {
+    const topic = await apiFetch(`/api/topic/${topicId}`);
+    state.topic = topic;
+    state.topicId = topic.id;
+    renderTopicDetail();
+    syncComposers();
     if (options.updateUrl !== false) {
       const url = new URL(window.location.href);
-      if (Number(url.searchParams.get("topic")) !== topicId) {
-        url.searchParams.set("topic", String(topicId));
-        window.history.pushState({ topicId }, "", url);
+      if (Number(url.searchParams.get("topic")) !== topic.id) {
+        url.searchParams.set("topic", String(topic.id));
+        window.history.pushState({ topicId: topic.id }, "", url);
       }
     }
+    markActiveTopic();
+    await loadReplies(topic.id);
+    if (options.scroll !== false) $("#reply-tools").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function clearTopicView({ updateUrl = true } = {}) {
+    state.topic = null;
+    state.topicId = null;
+    state.myVotes.clear();
+    renderTopicDetail();
+    syncComposers();
+    showMessage($("#reply-message"), "");
+    $("#reply-subtitle").textContent = "Open a discussion to read and join it";
+    const list = $("#reply-list");
+    list.replaceChildren();
+    const empty = document.createElement("p");
+    empty.className = "list-placeholder";
+    empty.textContent = "Replies will appear here after you open a discussion.";
+    list.append(empty);
+    markActiveTopic();
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("topic");
+      window.history.pushState({}, "", url);
+    }
+  }
+
+  function toggleTopicCreateForm(show) {
+    const form = $("#topic-create-form");
+    form.hidden = !show;
+    $("#new-topic-toggle").setAttribute("aria-expanded", String(show));
+    if (show) {
+      $("#topic-title").focus();
+      return;
+    }
+    form.reset();
+    showMessage($("#topic-create-message"), "");
+  }
+
+  function showTopicEditor() {
+    const topic = state.topic;
+    if (!topic) return;
+    $("#topic-edit-title").value = topic.title;
+    $("#topic-edit-content").value = topic.content;
+    $("#topic-edit-private").checked = Boolean(topic.is_private);
+    $("#topic-edit-form").hidden = false;
+    showMessage($("#topic-edit-message"), "");
+    $("#topic-edit-title").focus();
+  }
+
+  function syncComposers() {
+    const user = state.currentUser;
+    const signedIn = Boolean(user);
+    const blocked = Boolean(user && user.is_blocked);
+    const locked = Boolean(state.topic && state.topic.is_locked);
+
+    $("#new-topic-toggle").hidden = !signedIn || blocked;
+    if (!signedIn || blocked) toggleTopicCreateForm(false);
+    $("#reply-create-form").hidden = !signedIn || blocked || !state.topicId || locked;
+    $("#topic-locked-notice").hidden = !locked || !state.topicId;
+  }
+
+  async function runTopicAction(element, action) {
+    showMessage(element, "");
+    try {
+      await action();
+    } catch (error) {
+      showMessage(element, messageForError(error), true);
+    }
+  }
+
+  async function refreshAfterAuthChange() {
+    renderTopicDetail();
+    syncComposers();
+    await loadTopics();
+    if (state.topicId) {
+      await openTopic(state.topicId, { updateUrl: false, scroll: false })
+        .catch(() => clearTopicView({ updateUrl: false }));
+    }
+  }
+
+  async function loadReplies(topicId) {
     const list = $("#reply-list");
     list.setAttribute("aria-busy", "true");
     try {
@@ -745,13 +1020,14 @@
       } else {
         for (const reply of replies) list.append(makeReply(reply));
       }
-      $("#reply-create-form").hidden = !state.currentUser || state.currentUser.is_blocked;
+      $("#reply-subtitle").textContent = `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`;
+      syncComposers();
       showMessage($("#reply-message"), "");
     } catch (error) {
       list.replaceChildren();
       const empty = document.createElement("p");
       empty.className = "list-placeholder";
-      empty.textContent = "This topic could not be opened. Check the topic ID and try again.";
+      empty.textContent = "This discussion could not be opened.";
       list.append(empty);
       showMessage($("#reply-message"), messageForError(error), true);
       throw error;
@@ -798,6 +1074,7 @@
       if (window.location.hash === "#login") window.location.hash = "";
       $("#login-form").reset();
       showToast(`Welcome back, ${result.user.first_name}.`);
+      refreshAfterAuthChange().catch((error) => showToast(messageForError(error), true));
     });
 
     bindForm($("#register-form"), $("#register-message"), async (data) => {
@@ -849,7 +1126,11 @@
       if (window.location.hash === "#admin" || window.location.hash === "#login" || window.location.hash === "#register" || window.location.hash === "#account") {
         window.location.hash = "";
       }
-      if (state.topicId) loadReplies(state.topicId).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+      if (state.topicId) {
+        refreshAfterAuthChange().catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+      } else {
+        loadTopics();
+      }
       showToast("You’ve logged out.");
     });
 
@@ -865,6 +1146,8 @@
           state.currentUser = null;
           state.myVotes.clear();
           renderAuth();
+          clearTopicView();
+          loadTopics();
           showToast("Your account has been deleted.");
         },
       });
@@ -901,28 +1184,84 @@
       }
     });
 
-    $("#topic-search-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const query = $("#topic-search").value.trim();
-      if (!query) return;
-      const topicId = Number(query);
-      if (Number.isSafeInteger(topicId) && topicId > 0) {
-        window.location.hash = "";
-        await loadReplies(topicId).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
-        $("#reply-tools").scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
-      showToast("Topic title search needs the topics API. Enter a topic ID for now.", true);
+    $("#new-topic-toggle").addEventListener("click", () => {
+      toggleTopicCreateForm($("#topic-create-form").hidden);
+    });
+    $("#topic-create-cancel").addEventListener("click", () => toggleTopicCreateForm(false));
+
+    bindForm($("#topic-create-form"), $("#topic-create-message"), async (data) => {
+      const topic = await apiFetch("/api/topic/create", {
+        method: "POST",
+        body: { title: data.get("title"), content: data.get("content") },
+      });
+      toggleTopicCreateForm(false);
+      await loadTopics();
+      await openTopic(topic.id);
+      showToast("Discussion published.");
     });
 
-    bindForm($("#topic-lookup-form"), $("#reply-message"), async (data) => {
-      const topicId = Number(data.get("topic_id"));
-      if (!Number.isSafeInteger(topicId) || topicId < 1) throw new Error("Enter a positive topic ID.");
-      await loadReplies(topicId);
+    $("#topic-edit-cancel").addEventListener("click", () => {
+      $("#topic-edit-form").hidden = true;
+      showMessage($("#topic-edit-message"), "");
+    });
+
+    bindForm($("#topic-edit-form"), $("#topic-edit-message"), async (data) => {
+      if (!state.topic) throw new Error("Open a discussion before editing it.");
+      const updated = await apiFetch(`/api/topic/edit/${state.topic.id}`, {
+        method: "PATCH",
+        body: {
+          title: data.get("title"),
+          content: data.get("content"),
+          is_private: data.get("is_private") === "on",
+        },
+      });
+      state.topic = updated;
+      $("#topic-edit-form").hidden = true;
+      renderTopicDetail();
+      syncComposers();
+      await loadTopics();
+      showToast("Discussion updated.");
+    });
+
+    $("#topic-search-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = $("#topic-search");
+      const query = input.value.trim();
+      state.topicQuery = query;
+      renderTopics();
+      if (!query) return;
+
+      const matches = state.topics.filter((topic) => topicMatchesQuery(topic, query));
+      if (!matches.length) {
+        const topicId = Number(query);
+        if (Number.isSafeInteger(topicId) && topicId > 0) {
+          try {
+            await openTopic(topicId);
+            return;
+          } catch (error) {
+            showToast(`No discussion #${topicId} found.`, true);
+            return;
+          }
+        }
+        showToast(`No discussions match “${query}”.`, true);
+        return;
+      }
+      if (matches.length === 1) {
+        await openTopic(matches[0].id).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+        return;
+      }
+      $("#main-content").scrollIntoView({ behavior: "smooth", block: "start" });
+      const firstCard = $(".topic-card");
+      if (firstCard) firstCard.focus();
+    });
+
+    $("#topic-search").addEventListener("search", () => {
+      state.topicQuery = $("#topic-search").value.trim();
+      renderTopics();
     });
 
     bindForm($("#reply-create-form"), $("#reply-compose-message"), async (data) => {
-      if (!state.topicId) throw new Error("Load an existing topic before posting a reply.");
+      if (!state.topicId) throw new Error("Open a discussion before posting a reply.");
       await apiFetch(`/api/topics/${state.topicId}/replies`, {
         method: "POST",
         body: { content: data.get("content") },
@@ -933,20 +1272,23 @@
     });
 
     renderAuth();
+    loadTopics();
     const initialTopic = Number(new URLSearchParams(window.location.search).get("topic"));
     if (Number.isSafeInteger(initialTopic) && initialTopic > 0) {
-      loadReplies(initialTopic, { updateUrl: false }).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+      openTopic(initialTopic, { updateUrl: false, scroll: false }).catch((error) => {
+        showMessage($("#reply-message"), messageForError(error), true);
+      });
     }
     window.addEventListener("hashchange", applyStandaloneView);
     applyStandaloneView();
-    window.addEventListener("popstate", (event) => {
-      const topicId = event.state?.topicId || Number(new URLSearchParams(window.location.search).get("topic"));
+    window.addEventListener("popstate", () => {
+      const topicId = Number(new URLSearchParams(window.location.search).get("topic"));
       if (Number.isSafeInteger(topicId) && topicId > 0) {
-        loadReplies(topicId, { updateUrl: false }).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+        openTopic(topicId, { updateUrl: false, scroll: false }).catch((error) => {
+          showMessage($("#reply-message"), messageForError(error), true);
+        });
       } else {
-        state.topicId = null;
-        $("#topic-id").value = "";
-        $("#reply-list").replaceChildren();
+        clearTopicView({ updateUrl: false });
       }
     });
     restoreSession().catch((error) => showToast(messageForError(error), true));
