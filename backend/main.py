@@ -13,7 +13,7 @@ from backend.core import config
 from backend.core.exceptions import register_exception_handlers
 from backend.db.database import read_one
 from backend.routers import auth_router, user_router
-
+from backend.routers import tag_router
 
 
 logger = logging.getLogger("forum")
@@ -36,7 +36,8 @@ register_exception_handlers(app)
 
 app.include_router(auth_router.router, prefix="/api")
 app.include_router(user_router.router, prefix="/api")
-
+app.include_router(tag_router.router, prefix="/api")
+app.include_router(tag_router.admin_router, prefix="/api")
 
 @app.get("/health", tags=["system"], summary="Check API and MariaDB connectivity")
 def health():
