@@ -16,7 +16,6 @@ from fastapi.templating import Jinja2Templates
 from backend.core import config
 from backend.core.exceptions import register_exception_handlers
 from backend.db.database import read_one
-<<<<<<< HEAD
 from backend.routers import (
     admin_user_router,
     auth_router,
@@ -24,11 +23,6 @@ from backend.routers import (
     topic_router,
     user_router,
 )
-=======
-from backend.routers import auth_router, user_router
-from backend.routers import tag_router
-
->>>>>>> feature/tags
 
 logger = logging.getLogger("forum")
 FRONTEND_ROOT = Path(__file__).resolve().parents[1] / "frontend"
@@ -52,7 +46,6 @@ register_exception_handlers(app)
 
 app.include_router(auth_router.router, prefix="/api")
 app.include_router(user_router.router, prefix="/api")
-<<<<<<< HEAD
 app.include_router(admin_user_router.router, prefix="/api")
 app.include_router(reply_router.router, prefix="/api")
 app.include_router(topic_router.router_topic, prefix="/api")
@@ -72,10 +65,6 @@ def frontend_home(request: Request):
         context={},
     )
 
-=======
-app.include_router(tag_router.router, prefix="/api")
-app.include_router(tag_router.admin_router, prefix="/api")
->>>>>>> feature/tags
 
 @app.get("/health", tags=["system"], summary="Check API and MariaDB connectivity")
 def health():
