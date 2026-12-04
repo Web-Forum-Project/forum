@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A newer push to the same PR cancels the older, now pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: forum
+      JWT_SECRET: ci-only-not-a-real-secret-0123456789abcdef
+      BCRYPT_ROUNDS: "4"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      # The `mariadb` pip package compiles against MariaDB Connector/C.
+      - name: Install MariaDB client libraries
+        run: sudo apt-get update && sudo apt-get install -y libmariadb-dev mariadb-client
+
+      - name: Install Python dependencies
+        run: pip install -r backend/requirements.txt
+
+      # Catches syntax errors and leftover merge-conflict markers in any file,
+      # including modules no test imports.
+      - name: Check every Python file compiles
+        run: python -m compileall -q backend
+
+      - name: Fail on merge-conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)|^=======$' -- . ':!*.md'; then
+            echo "::error::Merge-conflict markers found (see lines above)"
+            exit 1
+          fi
+
+      - name: Load schema and seed into MariaDB
+        run: |
+          mariadb -h 127.0.0.1 -P 3306 -u root -proot < database/schema.sql
+          mariadb -h 127.0.0.1 -P 3306 -u root -proot forum < database/seed.sql
+
+      - name: Run tests
+        run: pytest -q backend/tests --cov=backend --cov-report=term-missing
+
+      # Starts the real app against the real database and checks /health,
+      # so a broken import or broken DB wiring fails the PR.
+      - name: Smoke test the running app
+        run: |
+          uvicorn backend.main:app --port 8000 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then echo; exit 0; fi
+            sleep 1
+          done
+          echo "::error::App did not become healthy"
+          exit 1
