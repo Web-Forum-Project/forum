@@ -10,7 +10,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.core.dependencies import CurrentUser, get_current_user
+from backend.core.dependencies import CurrentUser, get_current_user, get_optional_user
 from backend.core.exceptions import AuthorizationError, ConflictError, NotFoundError
 from backend.main import app
 from backend.routers import topic_router as topic_router_module
@@ -242,6 +242,7 @@ def test_accept_without_invitation_returns_404(monkeypatch):
 
 def test_reject_invitation_deletes_pending_membership(monkeypatch):
     calls = []
+    monkeypatch.setattr(topic_service, "get_or_404", lambda _id: topic_row(is_private=True))
     monkeypatch.setattr(topic_service, "update_query", lambda sql, params: calls.append((sql, params)) or 1)
 
     topic_service.reject_invitation(5, OTHER)
@@ -252,6 +253,7 @@ def test_reject_invitation_deletes_pending_membership(monkeypatch):
 
 
 def test_reject_without_invitation_returns_404(monkeypatch):
+    monkeypatch.setattr(topic_service, "get_or_404", lambda _id: topic_row(is_private=True))
     monkeypatch.setattr(topic_service, "update_query", lambda *_: 0)
 
     with pytest.raises(NotFoundError):
@@ -303,3 +305,169 @@ def test_blocked_user_cannot_create_edit_or_delete_topic(client, monkeypatch):
     assert edit.status_code == 403
     assert delete.status_code == 403
     assert calls == []
+
+
+# ---- Viewer-aware anonymity redaction ----
+
+def test_anonymous_author_id_is_kept_for_the_author_and_admins():
+    row = {**topic_row(is_anonymous=True), "author_username": "author", "author_id": AUTHOR.id}
+
+    assert topic_service.prepare_topic_response(row, AUTHOR)["author_id"] == AUTHOR.id
+    assert topic_service.prepare_topic_response(row, ADMIN)["author_id"] == AUTHOR.id
+    assert topic_service.prepare_topic_response(row, OTHER)["author_id"] is None
+    assert topic_service.prepare_topic_response(row, None)["author_id"] is None
+    # The username must not survive redaction, or the identity leaks anyway.
+    assert topic_service.prepare_topic_response(row, OTHER)["author_username"] is None
+    assert topic_service.prepare_topic_response(row, None)["author_username"] is None
+    assert topic_service.prepare_topic_response(row, AUTHOR)["author_username"] == "author"
+
+
+def test_topic_list_exposes_author_username(monkeypatch):
+    row = topic_row()
+    row["author_username"] = "nikola"
+    monkeypatch.setattr(topic_service, "read_query", lambda *_args, **_kwargs: [row])
+
+    topics = topic_service.get_all_topics(OTHER)
+
+    assert topics[0]["author_username"] == "nikola"
+
+
+def test_anonymous_topic_list_keeps_author_id_for_the_author(monkeypatch):
+    monkeypatch.setattr(
+        topic_service,
+        "read_query",
+        lambda *_args, **_kwargs: [topic_row(is_anonymous=True)],
+    )
+
+    own = topic_service.get_all_topics(AUTHOR)
+    other = topic_service.get_all_topics(OTHER)
+
+    assert own[0]["author_id"] == AUTHOR.id
+    assert other[0]["author_id"] is None
+
+
+def test_anonymous_topic_detail_keeps_author_id_for_the_author(client, monkeypatch):
+    test_client, _identity = client
+    monkeypatch.setattr(topic_router_module, "get_visible_or_404", lambda *_: topic_row(is_anonymous=True))
+    app.dependency_overrides[get_optional_user] = lambda: AUTHOR
+    try:
+        response = test_client.get("/api/topic/5")
+    finally:
+        app.dependency_overrides.pop(get_optional_user, None)
+
+    assert response.status_code == 200
+    assert response.json()["author_id"] == AUTHOR.id
+
+
+# ---- Membership and invitation listings ----
+
+def test_list_members_requires_topic_visibility(monkeypatch):
+    def deny(*_args):
+        raise NotFoundError("Topic not found")
+
+    monkeypatch.setattr(topic_service, "get_visible_or_404", deny)
+
+    with pytest.raises(NotFoundError):
+        topic_service.list_members(5, OTHER)
+
+
+def test_list_members_returns_roster(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(topic_service, "get_visible_or_404", lambda *_args: topic_row(is_private=True))
+
+    def fake_read_query(sql, params):
+        captured["params"] = params
+        return [{"user_id": 40, "username": "dana", "status": "accepted"}]
+
+    monkeypatch.setattr(topic_service, "read_query", fake_read_query)
+
+    members = topic_service.list_members(5, AUTHOR)
+
+    assert members == [{"user_id": 40, "username": "dana", "status": "accepted"}]
+    assert captured["params"] == (5,)
+
+
+def test_list_invitations_returns_pending_topics(monkeypatch):
+    captured = {}
+
+    def fake_read_query(sql, params):
+        captured["params"] = params
+        return [{"topic_id": 5, "title": "Private study group"}]
+
+    monkeypatch.setattr(topic_service, "read_query", fake_read_query)
+
+    invitations = topic_service.list_invitations(OTHER)
+
+    assert invitations == [{"topic_id": 5, "title": "Private study group"}]
+    assert captured["params"] == (OTHER.id,)
+
+
+def test_revoke_invitation_is_author_only(monkeypatch):
+    monkeypatch.setattr(topic_service, "get_or_404", lambda _id: topic_row(is_private=True))
+
+    with pytest.raises(AuthorizationError):
+        topic_service.revoke_invitation(5, 40, OTHER)
+
+
+def test_revoke_invitation_deletes_pending_row(monkeypatch):
+    calls = []
+    monkeypatch.setattr(topic_service, "get_or_404", lambda _id: topic_row(is_private=True))
+    monkeypatch.setattr(topic_service, "update_query", lambda sql, params: calls.append((sql, params)) or 1)
+
+    topic_service.revoke_invitation(5, 40, AUTHOR)
+
+    assert calls[0][1] == (5, 40)
+    assert "status = 'invited'" in calls[0][0]
+
+
+def test_revoke_missing_invitation_returns_404(monkeypatch):
+    monkeypatch.setattr(topic_service, "get_or_404", lambda _id: topic_row(is_private=True))
+    monkeypatch.setattr(topic_service, "update_query", lambda *_: 0)
+
+    with pytest.raises(NotFoundError):
+        topic_service.revoke_invitation(5, 40, AUTHOR)
+
+
+# ---- New router endpoints ----
+
+def test_invitations_route_is_not_shadowed_by_topic_id(client, monkeypatch):
+    test_client, _identity = client
+    monkeypatch.setattr(
+        topic_router_module,
+        "list_invitations",
+        lambda _user: [{"topic_id": 5, "title": "Private study group"}],
+    )
+
+    response = test_client.get("/api/topic/invitations")
+
+    assert response.status_code == 200
+    assert response.json() == [{"topic_id": 5, "title": "Private study group"}]
+
+
+def test_members_route_returns_roster(client, monkeypatch):
+    test_client, identity = client
+    identity["user"] = AUTHOR
+    monkeypatch.setattr(
+        topic_router_module,
+        "list_members",
+        lambda topic_id, user: [{"user_id": 40, "username": "dana", "status": "invited"}],
+    )
+
+    response = test_client.get("/api/topic/5/members")
+
+    assert response.status_code == 200
+    assert response.json() == [{"user_id": 40, "username": "dana", "status": "invited"}]
+
+
+def test_revoke_route_refuses_non_author(client, monkeypatch):
+    test_client, identity = client
+    identity["user"] = OTHER
+
+    def deny(*_args):
+        raise AuthorizationError("You cannot revoke invitations")
+
+    monkeypatch.setattr(topic_router_module, "revoke_invitation", deny)
+
+    response = test_client.delete("/api/topic/5/invitations/40")
+
+    assert response.status_code == 403
