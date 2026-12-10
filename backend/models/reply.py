@@ -15,6 +15,9 @@ class Reply(BaseModel):
     content: str
     topic_id: int
     author_id: int 
+    # reply_service joins users and selects this; declare it here or the
+    # response model silently drops it and the UI falls back to "Member #id".
+    author_username: str | None = None
     created_at: datetime
     upvote: int = 0 
     downvote: int = 0 
