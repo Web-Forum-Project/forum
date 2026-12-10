@@ -1,4 +1,4 @@
--- Seed data for MariaDB. Every account's password is: password123
+USE forum;
 INSERT INTO users (id, first_name, last_name, email, username, password_hash, role, is_blocked, created_at) VALUES
 (1, 'Ana',    'Petrova',  'ana@example.com',    'ana_admin', '$2b$12$Q826kAgruCOHqyvcyD2PyuXDI6H48M3d8VhaMvJWhk7cYdBwUemQa', 'admin', 0, '2026-01-05 09:00:00'),
 (2, 'Boris',  'Ivanov',   'boris@example.com',  'boris',     '$2b$12$Q826kAgruCOHqyvcyD2PyuXDI6H48M3d8VhaMvJWhk7cYdBwUemQa', 'user',  0, '2026-01-10 10:30:00'),

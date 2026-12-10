@@ -23,6 +23,7 @@ CREATE TABLE topics (
     content       TEXT         NOT NULL,
     is_locked     BOOLEAN      NOT NULL DEFAULT FALSE,
     is_private    BOOLEAN      NOT NULL DEFAULT FALSE,
+    is_anonymous  BOOLEAN      NOT NULL DEFAULT FALSE,
     best_reply_id INT          NULL,
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_topics_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE

@@ -16,6 +16,7 @@ def _topic(topic_id: int, *, author_id: int = 1, is_private: bool = False) -> di
         "content": "x" * 32,
         "is_locked": False,
         "is_private": is_private,
+        "is_anonymous": False,
         "best_reply_id": None,
         "created_at": datetime(2026, 1, 1),
     }
