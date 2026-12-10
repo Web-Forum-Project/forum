@@ -1,6 +1,10 @@
 
 from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+TopicMemberStatus = Literal["invited", "accepted"]
 
 
 class TopicCreate(BaseModel):
@@ -20,6 +24,7 @@ class TopicUpdate(BaseModel):
 class Topic(BaseModel):
     id: int
     author_id: int | None = None
+    author_username: str | None = None
     title: str
     content: str
     is_locked: bool = False
@@ -38,3 +43,18 @@ class TopicListResponse(BaseModel):
 
 class TopicInviteRequest(BaseModel):
     user_id: int = Field(gt=0)
+
+
+class TopicMember(BaseModel):
+    """A member of a private topic, pending or accepted."""
+
+    user_id: int
+    username: str
+    status: TopicMemberStatus
+
+
+class TopicInvitation(BaseModel):
+    """A pending invitation, with enough of the topic to render a row."""
+
+    topic_id: int
+    title: str

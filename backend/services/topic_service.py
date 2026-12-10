@@ -4,27 +4,46 @@ from backend.core.exceptions import AuthorizationError, NotFoundError, ConflictE
 from backend.db.database import read_one, read_query, insert_query, update_query
 from backend.models.topic import TopicUpdate
 
-def prepare_topic_response(topic: dict) -> dict:
-    response = topic.copy()
+# Topics are read together with their author's username so the UI can show a
+# handle instead of a bare numeric id. LEFT JOIN keeps a topic readable even if
+# its author row is somehow missing.
+_TOPIC_COLUMNS = (
+    "t.id, t.author_id, u.username AS author_username, t.title, t.content, "
+    "t.is_locked, t.is_private, t.is_anonymous, t.best_reply_id, t.created_at"
+)
+_TOPIC_FROM = " FROM topics t LEFT JOIN users u ON u.id = t.author_id"
 
-    if response["is_anonymous"]:
+
+def _may_see_anonymous_author(topic: dict, viewer: CurrentUser | None) -> bool:
+    """Authors and admins keep the real author id; everyone else does not."""
+    if viewer is None:
+        return False
+    return viewer.role == ROLE_ADMIN or viewer.id == topic["author_id"]
+
+
+def prepare_topic_response(topic: dict, viewer: CurrentUser | None = None) -> dict:
+    """Copy a topic row, hiding the author of an anonymous topic.
+
+    The input row is never mutated: can_view() and the ownership checks in
+    topic_edit()/del_topic() must keep seeing the real author_id. The author
+    and admins still receive it so they can manage the topic; the username is
+    redacted alongside it so the identity cannot leak through a second field.
+    """
+    response = dict(topic)
+
+    if response.get("is_anonymous") and not _may_see_anonymous_author(response, viewer):
         response["author_id"] = None
+        response["author_username"] = None
 
     return response
 
 def get_all_topics(user: CurrentUser | None = None) -> list[dict]:
     """Topics the caller may see; private ones are hidden unless can_view allows."""
-    topics = read_query(
-        "SELECT id, author_id, title, content, is_locked, is_private, "
-        "is_anonymous, best_reply_id, created_at "
-        "FROM topics"
-    )
-    return [prepare_topic_response(topic) for topic in topics if can_view(topic, user)]
+    topics = read_query(f"SELECT {_TOPIC_COLUMNS}{_TOPIC_FROM}")
+    return [prepare_topic_response(topic, user) for topic in topics if can_view(topic, user)]
 def get_by_id(topic_id: int) -> dict | None:
     return read_one(
-        "SELECT id, author_id, title, content, is_locked, is_private, "
-        "is_anonymous, best_reply_id, created_at "
-        "FROM topics WHERE id = ?",
+        f"SELECT {_TOPIC_COLUMNS}{_TOPIC_FROM} WHERE t.id = ?",
         (topic_id,),
     )
 
@@ -36,20 +55,21 @@ def get_or_404(topic_id: int) -> dict:
     return topic
 
 
-def create_topic(topic_data, user_id: int) -> dict:
+def create_topic(topic_data, user: CurrentUser) -> dict:
     topic_id = insert_query(
         "INSERT INTO topics "
         "(author_id, title, content, is_private, is_anonymous) "
         "VALUES (?, ?, ?, ?, ?)",
         (
-            user_id,
+            user.id,
             topic_data.title,
             topic_data.content,
             topic_data.is_private,
             topic_data.is_anonymous,
         ),
     )
-    return prepare_topic_response(get_or_404(topic_id))
+    # The creator is the viewer, so an anonymous topic still returns author_id.
+    return prepare_topic_response(get_or_404(topic_id), user)
 
 def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
     topic = get_or_404(topic_id)
@@ -68,7 +88,7 @@ def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
     }
 
     if not updates:
-        return prepare_topic_response(topic)
+        return prepare_topic_response(topic, user)
 
     set_clause = ", ".join(f"{key} = ?" for key in updates)
 
@@ -77,7 +97,7 @@ def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
         (*updates.values(), topic_id),
     )
 
-    return prepare_topic_response(get_by_id(topic_id))
+    return prepare_topic_response(get_by_id(topic_id), user)
 
 def del_topic(topic_id: int, user: CurrentUser) -> None:
     topic = get_or_404(topic_id)
@@ -174,6 +194,8 @@ def accept_invitation(topic_id: int, user: CurrentUser) -> None:
         raise NotFoundError("Invitation not found")
 
 def reject_invitation(topic_id: int, user: CurrentUser) -> None:
+    get_or_404(topic_id)
+
     deleted = update_query(
         "DELETE FROM topic_members "
         "WHERE topic_id = ? AND user_id = ? AND status = 'invited'",
@@ -182,3 +204,45 @@ def reject_invitation(topic_id: int, user: CurrentUser) -> None:
 
     if deleted == 0:
         raise NotFoundError("Invitation not found")
+
+
+def list_members(topic_id: int, user: CurrentUser | None) -> list[dict]:
+    """Members and pending invites of a topic the caller may read."""
+    get_visible_or_404(topic_id, user)
+    return read_query(
+        "SELECT tm.user_id, u.username, tm.status "
+        "FROM topic_members tm "
+        "JOIN users u ON u.id = tm.user_id "
+        "WHERE tm.topic_id = ? "
+        "ORDER BY tm.status, u.username",
+        (topic_id,),
+    )
+
+
+def list_invitations(user: CurrentUser) -> list[dict]:
+    """Pending invitations for the caller, newest topic first."""
+    return read_query(
+        "SELECT tm.topic_id, t.title "
+        "FROM topic_members tm "
+        "JOIN topics t ON t.id = tm.topic_id "
+        "WHERE tm.user_id = ? AND tm.status = 'invited' "
+        "ORDER BY t.created_at DESC, t.id DESC",
+        (user.id,),
+    )
+
+
+def revoke_invitation(topic_id: int, invited_user_id: int, user: CurrentUser) -> None:
+    """Withdraw a pending invitation; only the author or an admin may."""
+    topic = get_or_404(topic_id)
+
+    if topic["author_id"] != user.id and user.role != ROLE_ADMIN:
+        raise AuthorizationError("You cannot revoke invitations", code="not_topic_author")
+
+    deleted = update_query(
+        "DELETE FROM topic_members "
+        "WHERE topic_id = ? AND user_id = ? AND status = 'invited'",
+        (topic_id, invited_user_id),
+    )
+
+    if deleted == 0:
+        raise NotFoundError("Invitation not found", code="invitation_not_found")

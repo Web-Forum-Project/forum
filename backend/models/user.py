@@ -115,3 +115,23 @@ class UserListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class MemberResponse(BaseModel):
+    """Public member fields for non-admin lookups.
+
+    Deliberately narrow: ``email``, ``role`` and ``is_blocked`` are admin-only
+    data, and Pydantic drops them even if a query selects them.
+    """
+
+    id: int
+    username: str
+    first_name: str
+    last_name: str
+
+
+class MemberListResponse(BaseModel):
+    items: list[MemberResponse]
+    total: int
+    page: int
+    page_size: int

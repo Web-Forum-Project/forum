@@ -1,8 +1,9 @@
 """Authenticated user profile endpoints."""
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from backend.core.dependencies import CurrentUser, get_current_user, require_admin
 from backend.models.user import (
+    MemberListResponse,
     PasswordChangeRequest,
     UserResponse,
     UserUpdateRequest,
@@ -10,6 +11,20 @@ from backend.models.user import (
 from backend.services import user_service
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+@router.get(
+    "",
+    response_model=MemberListResponse,
+    summary="Search members by name, username or ID (public fields only)",
+)
+def search_members(
+    q: str = Query(..., min_length=1, max_length=64),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=25),
+    _current: CurrentUser = Depends(get_current_user),
+):
+    return user_service.search_members(q, page=page, page_size=page_size)
 
 
 @router.get("/me", response_model=UserResponse, summary="Get the current user's profile")

@@ -154,6 +154,31 @@ def _reject_self_action(user_id: int, acting_user_id: int) -> None:
         raise ConflictError("Admins cannot perform this action on themselves", code="self_action")
 
 
+def _search_filter(q: str | None) -> tuple[str | None, list[str]]:
+    """Build the shared text-search WHERE fragment and its bound parameters.
+
+    Returns ``(None, [])`` when there is nothing to search for. Names, username
+    and email are matched with INSTR (no LIKE wildcards to escape), and a purely
+    numeric query also matches the member id.
+    """
+    if q is None or not q.strip():
+        return None, []
+
+    query = q.strip()
+    id_filter = " OR CAST(id AS CHAR) = ?" if query.isascii() and query.isdecimal() else ""
+    clause = (
+        "(INSTR(LOWER(username), LOWER(?)) > 0 "
+        "OR INSTR(LOWER(email), LOWER(?)) > 0 "
+        "OR INSTR(LOWER(first_name), LOWER(?)) > 0 "
+        "OR INSTR(LOWER(last_name), LOWER(?)) > 0"
+        f"{id_filter})"
+    )
+    params = [query] * 4
+    if id_filter:
+        params.append(query)
+    return clause, params
+
+
 def search_users(
     q: str | None = None,
     role: str | None = None,
@@ -164,18 +189,10 @@ def search_users(
     filters: list[str] = []
     params: list[str | int | bool] = []
 
-    if q is not None and q.strip():
-        query = q.strip()
-        id_filter = " OR CAST(id AS CHAR) = ?" if query.isascii() and query.isdecimal() else ""
-        filters.append(
-            "(INSTR(LOWER(username), LOWER(?)) > 0 "
-            "OR INSTR(LOWER(email), LOWER(?)) > 0 "
-            "OR INSTR(LOWER(first_name), LOWER(?)) > 0 "
-            f"OR INSTR(LOWER(last_name), LOWER(?)) > 0{id_filter})"
-        )
-        params.extend([query] * 4)
-        if id_filter:
-            params.append(query)
+    text_filter, text_params = _search_filter(q)
+    if text_filter is not None:
+        filters.append(text_filter)
+        params.extend(text_params)
     if role is not None:
         filters.append("role = ?")
         params.append(role)
@@ -193,6 +210,32 @@ def search_users(
     return {
         "items": items,
         "total": count["total"],
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+_MEMBER_COLUMNS = "id, username, first_name, last_name"
+
+
+def search_members(q: str, page: int = 1, page_size: int = 10) -> dict:
+    """Search members for a non-admin caller: names and usernames only.
+
+    Used by the private-topic invite flow, so it must not expose email, role or
+    the blocked flag that ``search_users`` returns to admins.
+    """
+    clause, params = _search_filter(q)
+    where_clause = f" WHERE {clause}" if clause else ""
+
+    count = read_one(f"SELECT COUNT(*) AS total FROM users{where_clause}", tuple(params))
+    items = read_query(
+        f"SELECT {_MEMBER_COLUMNS} FROM users{where_clause} "
+        "ORDER BY username LIMIT ? OFFSET ?",
+        (*params, page_size, (page - 1) * page_size),
+    )
+    return {
+        "items": items,
+        "total": count["total"] if count else 0,
         "page": page,
         "page_size": page_size,
     }
