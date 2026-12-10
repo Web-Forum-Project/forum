@@ -87,6 +87,25 @@ sudo mariadb < database/schema.sql
 sudo mariadb forum < database/seed.sql
 ```
 
+### Upgrading an existing database
+
+`schema.sql` now declares `topics.is_anonymous`. A database created before that
+column existed keeps its old `topics` table, so every topic query fails with:
+
+```
+ERROR 1054 (42S22): Unknown column 'is_anonymous' in 'field list'
+```
+
+Apply the migration once against the existing database (it is safe to re-run):
+
+```bash
+mariadb --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p \
+  "$DB_NAME" < database/migrations/001_add_topic_anonymity.sql
+```
+
+Dropping and recreating the database (the commands above) also picks the column
+up, but discards existing data.
+
 ## 4. Verify
 
 ```bash
