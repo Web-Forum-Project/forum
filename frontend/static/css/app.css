@@ -285,6 +285,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .primary-column { min-width: 0; }
 .primary-column > .page-heading,
 .primary-column > .feed-section,
+.primary-column > .invitations-section,
 .primary-column > .reply-section {
   width: 100%;
 }
@@ -318,12 +319,13 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
   content: "";
 }
 .section-heading p { margin: 0; color: var(--text-muted); font-size: 12px; }
-.feed-section, .reply-section, .side-section {
+.feed-section, .reply-section, .invitations-section, .side-section {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 .feed-section { padding: 22px 24px 24px; }
+.invitations-section { margin-top: 22px; padding: 22px 24px 24px; }
 .availability-tag, .method-tag, .admin-badge {
   display: inline-flex;
   flex: 0 0 auto;
@@ -455,6 +457,7 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 }
 .badge-private { background: var(--coral-soft); color: #973A2E; }
 .badge-locked { background: #FFF6E0; color: #6E5619; }
+.badge-anonymous { background: #EEF1FB; color: #3C4A8C; }
 .topic-detail {
   padding: 15px 16px;
   border: 1px solid var(--border);
@@ -471,6 +474,9 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 .checkbox-field { display: flex; align-items: flex-start; gap: 8px; color: #324F43; font-size: 12px; line-height: 1.5; cursor: pointer; }
 .checkbox-field input { width: 16px; height: 16px; margin-top: 2px; flex: 0 0 16px; accent-color: var(--primary); }
 .topic-locked-notice { margin-top: 14px; padding: 10px 12px; border: 1px solid #E4D6A8; background: #FFF9E8; color: #6B5416; font-size: 12px; line-height: 1.5; }
+.topic-members { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--border); }
+.topic-members-title { margin: 0 0 6px; color: #324F43; font: 700 11px var(--font-ui); letter-spacing: -.01em; }
+.topic-invite-form { display: grid; gap: 10px; margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--border); }
 
 .sidebar { display: grid; gap: 16px; min-width: 0; padding-top: 1px; }
 .side-section { padding: 20px; }
@@ -526,6 +532,14 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 .user-identity span { display: block; color: var(--text-muted); font: 9px var(--font-mono); overflow-wrap: anywhere; }
 .user-state { padding: 3px 5px; background: var(--accent-mint-soft); color: #155B44; font: 9px var(--font-mono); }
 .user-state.is-blocked { background: var(--coral-soft); color: #91352A; }
+.user-state.is-pending { background: #FFF6E0; color: #6E5619; }
+.invitation-list { display: grid; }
+.invitation-row { display: grid; gap: 9px; padding: 13px 0; border-bottom: 1px solid #E6EFEA; }
+.invitation-row:last-child { border-bottom: 0; }
+.invitation-heading { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+.invitation-heading strong { overflow-wrap: anywhere; font: 700 12px var(--font-ui); }
+.invitation-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.invitation-actions .button { min-height: 44px; padding: 8px 12px; font-size: 12px; }
 .user-detail { display: flex; flex-wrap: wrap; gap: 8px 12px; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .user-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
 .user-controls select { min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border-input); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: 16px var(--font-body); }
@@ -752,7 +766,7 @@ body.is-standalone .page-frame {
   .page-heading { display: block; padding-bottom: 20px; }
   h1 { max-width: 390px; font-size: clamp(28px, 8vw, 36px); }
   .lead { max-width: 40ch; font-size: 13px; }
-  .feed-section, .reply-section { padding: 17px 14px; }
+  .feed-section, .reply-section, .invitations-section { padding: 17px 14px; }
   .side-section { padding: 17px 14px; }
   .section-heading { align-items: flex-start; gap: 8px; }
   .section-heading h2 { font-size: 16px; }

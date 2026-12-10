@@ -61,8 +61,16 @@
           <textarea id="topic-content" name="content" minlength="32" maxlength="8192" rows="4" placeholder="Give people the context they need to answer well…" required></textarea>
           <span class="field-hint">32–8,192 characters</span>
         </div>
+        <label class="checkbox-field">
+          <input id="topic-create-private" name="is_private" type="checkbox">
+          <span>Private discussion — only you, admins, and invited members can see it.</span>
+        </label>
+        <label class="checkbox-field">
+          <input id="topic-create-anonymous" name="is_anonymous" type="checkbox">
+          <span>Post anonymously — other members see “Anonymous” instead of your name.</span>
+        </label>
         <div class="composer-footer">
-          <span class="field-hint">New discussions are public. You can make one private after publishing.</span>
+          <span class="field-hint">You can change both options after publishing.</span>
           <div class="composer-actions">
             <button class="button button-quiet" id="topic-create-cancel" type="button">Cancel</button>
             <button class="button button-coral" type="submit" data-submit data-loading="Publishing…">Publish topic</button>
@@ -75,6 +83,17 @@
         <p class="list-placeholder">Loading discussions…</p>
       </div>
       <div class="inline-message" id="feed-message" role="status" hidden></div>
+    </section>
+
+    <section class="invitations-section" id="invitations-section" aria-labelledby="invitations-title" hidden>
+      <div class="section-heading compact-heading">
+        <div>
+          <h2 id="invitations-title">Your invitations</h2>
+          <p>Private discussions you have been invited to join.</p>
+        </div>
+      </div>
+      <div class="invitation-list" id="invitations-list"></div>
+      <div class="inline-message" id="invitations-message" role="status" hidden></div>
     </section>
 
     <section class="reply-section" id="reply-tools" aria-labelledby="reply-title">
@@ -91,6 +110,24 @@
         <p class="topic-detail-meta" id="topic-detail-meta"></p>
         <p class="topic-detail-content" id="topic-detail-content"></p>
         <div class="topic-detail-actions" id="topic-detail-actions"></div>
+        <div class="topic-members" id="topic-members" hidden>
+          <h4 class="topic-members-title" id="topic-members-title">Members</h4>
+          <div class="user-list" id="topic-members-list"></div>
+          <div class="inline-message" id="topic-members-message" role="status" hidden></div>
+        </div>
+        <form class="topic-invite-form" id="topic-invite-form" hidden>
+          <div class="field">
+            <label for="topic-invite-query">Invite a member</label>
+            <input id="topic-invite-query" name="q" type="search" minlength="1" maxlength="64" placeholder="Name, @username, or member ID" autocomplete="off" required>
+            <span class="field-hint">Search by name, username, or member ID.</span>
+          </div>
+          <div class="composer-actions">
+            <button class="button button-quiet" id="topic-invite-cancel" type="button">Close</button>
+            <button class="button button-mint" type="submit" data-submit data-loading="Searching…">Search members</button>
+          </div>
+          <div class="directory-results" id="topic-invite-results"></div>
+          <div class="inline-message" id="topic-invite-message" role="status" hidden></div>
+        </form>
         <form class="topic-edit-form" id="topic-edit-form" hidden>
           <div class="field">
             <label for="topic-edit-title">Title</label>
@@ -103,6 +140,10 @@
           <label class="checkbox-field">
             <input id="topic-edit-private" name="is_private" type="checkbox">
             <span>Private discussion — only you, admins, and accepted members can see it.</span>
+          </label>
+          <label class="checkbox-field">
+            <input id="topic-edit-anonymous" name="is_anonymous" type="checkbox">
+            <span>Anonymous — other members see “Anonymous” instead of your name.</span>
           </label>
           <div class="composer-actions">
             <button class="button button-quiet" id="topic-edit-cancel" type="button">Cancel</button>

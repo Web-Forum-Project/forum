@@ -532,6 +532,7 @@
       state.currentUser = await apiFetch("/api/users/me");
       renderAuth();
       applyStandaloneView();
+      await loadInvitations();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         localStorage.removeItem(TOKEN_KEY);
@@ -765,6 +766,14 @@
     return [topic.title, topic.content].some((value) => String(value).toLocaleLowerCase().includes(needle));
   }
 
+  function authorLabel(topic) {
+    // The payload keeps author_id for the author/admins (so the manage buttons
+    // work), but an anonymous topic must never show a name or a member number.
+    if (topic.is_anonymous) return "Anonymous";
+    if (topic.author_username) return `@${topic.author_username}`;
+    return topic.author_id == null ? "Anonymous" : `Member #${topic.author_id}`;
+  }
+
   function makeTopicCard(topic) {
     const card = document.createElement("button");
     card.type = "button";
@@ -783,6 +792,7 @@
     badges.className = "topic-card-badges";
     if (topic.is_private) badges.append(topicBadge("Private", "badge-private"));
     if (topic.is_locked) badges.append(topicBadge("Locked", "badge-locked"));
+    if (topic.is_anonymous) badges.append(topicBadge("Anonymous", "badge-anonymous"));
 
     const plainText = String(topic.content || "").replace(/\s+/g, " ").trim();
     const excerpt = document.createElement("span");
@@ -791,7 +801,7 @@
 
     const meta = document.createElement("span");
     meta.className = "topic-card-meta";
-    meta.textContent = [`Member #${topic.author_id}`, formatDate(topic.created_at), `Topic #${topic.id}`]
+    meta.textContent = [authorLabel(topic), formatDate(topic.created_at), `Topic #${topic.id}`]
       .filter(Boolean)
       .join(" · ");
 
@@ -841,8 +851,11 @@
     $("#topic-placeholder").hidden = Boolean(topic);
     const actions = $("#topic-detail-actions");
     actions.replaceChildren();
+
     if (!topic) {
       $("#topic-edit-form").hidden = true;
+      hideTopicMembers();
+      toggleInviteForm(false);
       return;
     }
 
@@ -850,7 +863,7 @@
     $("#topic-detail-content").textContent = topic.content;
     $("#topic-detail-meta").textContent = [
       `Topic #${topic.id}`,
-      `Member #${topic.author_id}`,
+      authorLabel(topic),
       formatDate(topic.created_at),
     ].filter(Boolean).join(" · ");
 
@@ -858,10 +871,27 @@
     badges.replaceChildren();
     if (topic.is_private) badges.append(topicBadge("Private", "badge-private"));
     if (topic.is_locked) badges.append(topicBadge("Locked", "badge-locked"));
+    if (topic.is_anonymous) badges.append(topicBadge("Anonymous", "badge-anonymous"));
 
     const user = state.currentUser;
-    const canManage = Boolean(user && (user.role === "admin" || user.id === topic.author_id));
+    const canManage = Boolean(user && (user.role === "admin"
+      || (user.id != null && topic.author_id != null && user.id === topic.author_id)));
+
+    if (topic.is_private) {
+      $("#topic-members").hidden = false;
+      loadTopicMembers(topic.id);
+    } else {
+      hideTopicMembers();
+    }
+    toggleInviteForm(false);
+
     if (!canManage || user.is_blocked) return;
+
+    if (topic.is_private) {
+      actions.append(makeButton("Invite member", "button button-quiet", () => {
+        toggleInviteForm($("#topic-invite-form").hidden);
+      }));
+    }
 
     if (!topic.is_locked) {
       actions.append(makeButton("Edit", "button button-outline", showTopicEditor));
@@ -893,6 +923,207 @@
         },
       });
     }));
+  }
+
+  function hideTopicMembers() {
+    $("#topic-members").hidden = true;
+    $("#topic-members-list").replaceChildren();
+    showMessage($("#topic-members-message"), "");
+  }
+
+  function toggleInviteForm(show) {
+    const form = $("#topic-invite-form");
+    form.hidden = !show;
+    if (show) {
+      $("#topic-invite-query").focus();
+      return;
+    }
+    form.reset();
+    $("#topic-invite-results").replaceChildren();
+    showMessage($("#topic-invite-message"), "");
+  }
+
+  function isTopicManager() {
+    const user = state.currentUser;
+    const topic = state.topic;
+    if (!user || !topic) return false;
+    return user.role === "admin" || (user.id != null && topic.author_id != null && user.id === topic.author_id);
+  }
+
+  function makeMemberRow(member, topicId) {
+    const row = document.createElement("div");
+    row.className = "user-row";
+
+    const heading = document.createElement("div");
+    heading.className = "user-heading";
+    const identity = document.createElement("div");
+    identity.className = "user-identity";
+    const name = document.createElement("strong");
+    name.textContent = `@${member.username}`;
+    identity.append(name);
+    const status = document.createElement("span");
+    status.className = `user-state${member.status === "accepted" ? "" : " is-pending"}`;
+    status.textContent = member.status === "accepted" ? "Member" : "Invited";
+    heading.append(identity, status);
+    row.append(heading);
+
+    if (member.status === "invited" && isTopicManager()) {
+      const controls = document.createElement("div");
+      controls.className = "user-controls";
+      controls.append(makeButton("Revoke", "button button-quiet", () => {
+        revokeTopicInvitation(topicId, member.user_id);
+      }));
+      row.append(controls);
+    }
+
+    return row;
+  }
+
+  async function loadTopicMembers(topicId) {
+    const list = $("#topic-members-list");
+    list.setAttribute("aria-busy", "true");
+    try {
+      const members = await apiFetch(`/api/topic/${topicId}/members`);
+      if (state.topicId !== topicId) return;
+      list.replaceChildren();
+      showMessage($("#topic-members-message"), "");
+      if (!members.length) {
+        const empty = document.createElement("p");
+        empty.className = "list-placeholder";
+        empty.textContent = "Nobody has been invited yet.";
+        list.append(empty);
+        return;
+      }
+      for (const member of members) list.append(makeMemberRow(member, topicId));
+    } catch (error) {
+      if (state.topicId !== topicId) return;
+      list.replaceChildren();
+      showMessage($("#topic-members-message"), messageForError(error), true);
+    } finally {
+      list.removeAttribute("aria-busy");
+    }
+  }
+
+  async function revokeTopicInvitation(topicId, userId) {
+    await runTopicAction($("#topic-members-message"), async () => {
+      await apiFetch(`/api/topic/${topicId}/invitations/${userId}`, { method: "DELETE" });
+      showToast("Invitation revoked.");
+      await loadTopicMembers(topicId);
+    });
+  }
+
+  function renderInviteResults(candidates, topicId) {
+    const container = $("#topic-invite-results");
+    container.replaceChildren();
+    if (!candidates.length) {
+      const empty = document.createElement("p");
+      empty.className = "list-placeholder";
+      empty.textContent = "No members match that search.";
+      container.append(empty);
+      return;
+    }
+    const list = document.createElement("div");
+    list.className = "user-list";
+    for (const candidate of candidates) {
+      const row = document.createElement("div");
+      row.className = "user-row";
+      const identity = document.createElement("div");
+      identity.className = "user-identity";
+      const name = document.createElement("strong");
+      name.textContent = `@${candidate.username}`;
+      const detail = document.createElement("span");
+      detail.textContent = `${candidate.first_name} ${candidate.last_name} · ID ${candidate.id}`;
+      identity.append(name, detail);
+      const controls = document.createElement("div");
+      controls.className = "user-controls";
+      controls.append(makeButton("Invite", "button button-mint", () => {
+        sendTopicInvitation(topicId, candidate);
+      }));
+      row.append(identity, controls);
+      list.append(row);
+    }
+    container.append(list);
+  }
+
+  async function sendTopicInvitation(topicId, candidate) {
+    await runTopicAction($("#topic-invite-message"), async () => {
+      await apiFetch(`/api/topic/${topicId}/invitations`, {
+        method: "POST",
+        body: { user_id: candidate.id },
+      });
+      showMessage($("#topic-invite-message"), `Invited @${candidate.username}.`);
+      $("#topic-invite-results").replaceChildren();
+      $("#topic-invite-query").value = "";
+      await loadTopicMembers(topicId);
+    });
+  }
+
+  function makeInvitationRow(invitation) {
+    const row = document.createElement("div");
+    row.className = "invitation-row";
+
+    const heading = document.createElement("div");
+    heading.className = "invitation-heading";
+    const title = document.createElement("strong");
+    title.textContent = invitation.title;
+    const meta = document.createElement("span");
+    meta.className = "user-state";
+    meta.textContent = `Topic #${invitation.topic_id}`;
+    heading.append(title, meta);
+
+    const actions = document.createElement("div");
+    actions.className = "invitation-actions";
+    actions.append(makeButton("Accept", "button button-mint", () => {
+      respondToInvitation(invitation.topic_id, "accept");
+    }));
+    actions.append(makeButton("Decline", "button button-quiet", () => {
+      respondToInvitation(invitation.topic_id, "reject");
+    }));
+
+    row.append(heading, actions);
+    return row;
+  }
+
+  async function respondToInvitation(topicId, decision) {
+    await runTopicAction($("#invitations-message"), async () => {
+      await apiFetch(`/api/topic/${topicId}/invitations/${decision}`, { method: "POST" });
+      await loadInvitations();
+      await loadTopics();
+      if (decision === "accept") {
+        showToast("Invitation accepted.");
+        await openTopic(topicId).catch((error) => {
+          showMessage($("#reply-message"), messageForError(error), true);
+        });
+      } else {
+        showToast("Invitation declined.");
+      }
+    });
+  }
+
+  async function loadInvitations() {
+    const section = $("#invitations-section");
+    const list = $("#invitations-list");
+    if (!state.currentUser) {
+      section.hidden = true;
+      list.replaceChildren();
+      showMessage($("#invitations-message"), "");
+      return;
+    }
+    try {
+      const invitations = await apiFetch("/api/topic/invitations");
+      list.replaceChildren();
+      if (!invitations.length) {
+        section.hidden = true;
+        showMessage($("#invitations-message"), "");
+        return;
+      }
+      for (const invitation of invitations) list.append(makeInvitationRow(invitation));
+      section.hidden = false;
+      showMessage($("#invitations-message"), "");
+    } catch (error) {
+      section.hidden = true;
+      showToast(`Could not load invitations: ${messageForError(error)}`, true);
+    }
   }
 
   async function loadTopics() {
@@ -970,6 +1201,7 @@
     $("#topic-edit-title").value = topic.title;
     $("#topic-edit-content").value = topic.content;
     $("#topic-edit-private").checked = Boolean(topic.is_private);
+    $("#topic-edit-anonymous").checked = Boolean(topic.is_anonymous);
     $("#topic-edit-form").hidden = false;
     showMessage($("#topic-edit-message"), "");
     $("#topic-edit-title").focus();
@@ -1000,6 +1232,7 @@
     renderTopicDetail();
     syncComposers();
     await loadTopics();
+    await loadInvitations();
     if (state.topicId) {
       await openTopic(state.topicId, { updateUrl: false, scroll: false })
         .catch(() => clearTopicView({ updateUrl: false }));
@@ -1123,6 +1356,7 @@
       state.currentUser = null;
       state.myVotes.clear();
       renderAuth();
+      loadInvitations();
       if (window.location.hash === "#admin" || window.location.hash === "#login" || window.location.hash === "#register" || window.location.hash === "#account") {
         window.location.hash = "";
       }
@@ -1192,7 +1426,12 @@
     bindForm($("#topic-create-form"), $("#topic-create-message"), async (data) => {
       const topic = await apiFetch("/api/topic/create", {
         method: "POST",
-        body: { title: data.get("title"), content: data.get("content") },
+        body: {
+          title: data.get("title"),
+          content: data.get("content"),
+          is_private: data.get("is_private") === "on",
+          is_anonymous: data.get("is_anonymous") === "on",
+        },
       });
       toggleTopicCreateForm(false);
       await loadTopics();
@@ -1205,6 +1444,16 @@
       showMessage($("#topic-edit-message"), "");
     });
 
+    bindForm($("#topic-invite-form"), $("#topic-invite-message"), async (data) => {
+      if (!state.topicId) throw new Error("Open a private discussion before inviting members.");
+      const query = String(data.get("q") || "").trim();
+      if (!query) throw new Error("Enter a name, username, or member ID.");
+      const payload = await apiFetch(`/api/users${queryString({ q: query, page: 1, page_size: 5 })}`);
+      renderInviteResults(Array.isArray(payload.items) ? payload.items : [], state.topicId);
+    });
+
+    $("#topic-invite-cancel").addEventListener("click", () => toggleInviteForm(false));
+
     bindForm($("#topic-edit-form"), $("#topic-edit-message"), async (data) => {
       if (!state.topic) throw new Error("Open a discussion before editing it.");
       const updated = await apiFetch(`/api/topic/edit/${state.topic.id}`, {
@@ -1213,6 +1462,7 @@
           title: data.get("title"),
           content: data.get("content"),
           is_private: data.get("is_private") === "on",
+          is_anonymous: data.get("is_anonymous") === "on",
         },
       });
       state.topic = updated;
