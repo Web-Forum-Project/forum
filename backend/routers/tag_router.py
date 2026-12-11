@@ -7,7 +7,7 @@ from backend.core.dependencies import (
     require_active_user,
     require_admin,
 )
-from backend.core.exceptions import AuthorizationError, NotFoundError
+from backend.core.exceptions import AuthorizationError
 from backend.models.tag import TagCreate, TagResponse, TagStatus, TagUpdate, TopicTagsUpdate
 from backend.services import tag_service, topic_service
 
@@ -15,12 +15,6 @@ from backend.services import tag_service, topic_service
 router = APIRouter(tags=["tags"])
 admin_router = APIRouter(prefix="/admin/tags", tags=["admin"])
 
-
-def _get_tag_or_404(tag_id: int) -> dict:
-    tag = tag_service.get_by_id(tag_id)
-    if tag is None:
-        raise NotFoundError("Tag not found")
-    return tag
 
 @router.get("/tags",response_model=list[TagResponse],
             summary="List approved tags")
