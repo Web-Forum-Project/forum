@@ -10,7 +10,7 @@ MIN_TAGS_PER_TOPIC = 1
 MAX_TAGS_PER_TOPIC = 8
 
 def normalize_tag_name(name: str) -> str:
-    name = value.strip().lower() 
+    name = name.strip().lower()
     if not MIN_TAG_LENGTH <= len(name) <= MAX_TAG_LENGTH:
         raise ValueError(f"Tag name must be between {MIN_TAG_LENGTH} and {MAX_TAG_LENGTH} characters")
     if any(ch.isspace() for ch in name):
@@ -31,7 +31,7 @@ class TagUpdate(StrictModel):
         @field_validator("name")    
         @classmethod
         def _normalize(cls, v: str | None) -> str | None:
-            return None if value is None else normalize_tag_name(value)
+            return None if v is None else normalize_tag_name(v)
         
         def changes(self) -> dict:
             return {key: value for key, value in self.model_dump().items() if value is not None}

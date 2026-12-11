@@ -1,7 +1,7 @@
 """Forum API entry point.
 
-Feature routers are registered here. This build covers users and
-authentication; other slices add their routers in the same block.
+Feature routers are registered here: auth, users, admin users, topics,
+replies and tags. New features add their routers in the same block.
 """
 import logging
 from pathlib import Path
@@ -20,6 +20,7 @@ from backend.routers import (
     admin_user_router,
     auth_router,
     reply_router,
+    tag_router,
     topic_router,
     user_router,
 )
@@ -49,6 +50,8 @@ app.include_router(user_router.router, prefix="/api")
 app.include_router(admin_user_router.router, prefix="/api")
 app.include_router(reply_router.router, prefix="/api")
 app.include_router(topic_router.router_topic, prefix="/api")
+app.include_router(tag_router.router, prefix="/api")
+app.include_router(tag_router.admin_router, prefix="/api")
 
 app.mount(
     "/static",
