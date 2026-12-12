@@ -60,6 +60,23 @@ def test_admin_sees_private_topics(topics):
     assert [topic["id"] for topic in topic_service.get_all_topics(admin)] == [1, 2]
 
 
+def test_search_escapes_like_wildcards(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(topic_service, "read_one", lambda *_args: {"total": 0})
+
+    def fake_read_query(sql, params):
+        captured["sql"] = sql
+        captured["params"] = params
+        return []
+
+    monkeypatch.setattr(topic_service, "read_query", fake_read_query)
+
+    topic_service.get_topic_page(None, q="100%_x", page=1, page_size=10)
+
+    assert "ESCAPE '!'" in captured["sql"]
+    assert captured["params"][0] == "%100!%!_x%"
+
+
 def test_topic_list_endpoint_omits_private_topics(topics):
     app.dependency_overrides[get_optional_user] = lambda: None
     try:

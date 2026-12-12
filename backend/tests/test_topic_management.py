@@ -172,7 +172,8 @@ def test_paginated_search_query_filters_title_and_content_and_uses_limit(monkeyp
 
     count_sql, count_params = sql_calls[0]
     page_sql, page_params = sql_calls[1]
-    assert "t.title LIKE ? OR t.content LIKE ?" in count_sql
+    assert "t.title LIKE ? ESCAPE" in count_sql
+    assert "t.content LIKE ? ESCAPE" in count_sql
     assert "r.content" not in count_sql
     assert "JOIN tags tg" in count_sql
     assert "ORDER BY reply_count DESC" in page_sql

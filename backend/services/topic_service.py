@@ -50,6 +50,17 @@ def attach_topic_tags(topics: list[dict]) -> list[dict]:
     return topics
 
 
+def _like_pattern(value: str) -> str:
+    """Wrap a search term for LIKE, escaping the metacharacters in it.
+
+    Without this, a query of "%" or "_" matches every topic instead of being
+    treated as text. "!" is the escape character rather than a backslash: the
+    MariaDB driver mis-parses ``ESCAPE '\\'`` and then miscounts placeholders.
+    """
+    escaped = value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return f"%{escaped}%"
+
+
 def _topic_filters(
     user: CurrentUser | None,
     q: str | None = None,
@@ -71,8 +82,9 @@ def _topic_filters(
         params.extend((user.id, user.id))
 
     if q and q.strip():
-        search = f"%{q.strip()}%"
-        conditions.append("(t.title LIKE ? OR t.content LIKE ?)")
+        search = _like_pattern(q.strip())
+        # ESCAPE keeps a search for "%" or "_" literal instead of matching everything.
+        conditions.append("(t.title LIKE ? ESCAPE '!' OR t.content LIKE ? ESCAPE '!')")
         params.extend((search, search))
 
     if tag and tag.strip():
