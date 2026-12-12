@@ -36,11 +36,14 @@ ROWS = [
 
 @pytest.fixture
 def topics(monkeypatch):
-    monkeypatch.setattr(
-        topic_service,
-        "read_query",
-        lambda *args, **kwargs: [dict(row) for row in ROWS],
-    )
+    def fake_read_query(sql, params=()):
+        # Emulate the database WHERE clause so these tests stay SQL-mocked.
+        if "WHERE t.is_private = FALSE" in sql:
+            return [dict(row) for row in ROWS if not row["is_private"]]
+        return [dict(row) for row in ROWS]
+
+    monkeypatch.setattr(topic_service, "read_query", fake_read_query)
+    monkeypatch.setattr(topic_service, "read_one", lambda *_args, **_kwargs: {"total": 1})
 
 
 def test_anonymous_listing_hides_private_topics(topics):

@@ -1,10 +1,10 @@
-
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 TopicMemberStatus = Literal["invited", "accepted"]
+TopicSort = Literal["newest", "replies"]
 
 
 class TopicCreate(BaseModel):
@@ -15,10 +15,21 @@ class TopicCreate(BaseModel):
 
 
 class TopicUpdate(BaseModel):
+    # Reject misspelled or read-only fields instead of silently ignoring them.
+    model_config = ConfigDict(extra="forbid")
+
     title: str | None = Field(default=None, min_length=16, max_length=128)
     content: str | None = Field(default=None, min_length=32, max_length=8192)
     is_private: bool | None = None
     is_anonymous: bool | None = None
+    # Explicit null clears the selected answer; an omitted field leaves it alone.
+    best_reply_id: int | None = Field(default=None, gt=0)
+
+
+class TopicLockUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_locked: bool
 
 
 class Topic(BaseModel):
@@ -28,8 +39,8 @@ class Topic(BaseModel):
     title: str
     content: str
     is_locked: bool = False
-    replies_ids: list[int] = Field(default_factory=list)
     best_reply_id: int | None = None
+    reply_count: int = 0
     is_private: bool = False
     is_anonymous: bool = False
     tags: list[str] = Field(default_factory=list)
@@ -41,6 +52,12 @@ class TopicListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class TopicHighlightsResponse(BaseModel):
+    most_replied: list[Topic]
+    most_recent: list[Topic]
+
 
 class TopicInviteRequest(BaseModel):
     user_id: int = Field(gt=0)
