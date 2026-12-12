@@ -78,6 +78,10 @@ jobs:
       - name: Run tests
         run: pytest -q backend/tests --cov=backend --cov-report=term-missing
 
+      # The brief requires 80% coverage of the service (business) layer.
+      - name: Enforce service-layer coverage
+        run: pytest -q backend/tests --cov=backend/services --cov-report=term --cov-fail-under=80
+
       # Starts the real app against the real database and checks /health,
       # so a broken import or broken DB wiring fails the PR.
       - name: Smoke test the running app
