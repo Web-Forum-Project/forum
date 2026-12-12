@@ -2,13 +2,15 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from backend.core.dependencies import CurrentUser, get_current_user, require_admin
+from backend.models.reply import Reply
+from backend.models.topic import Topic
 from backend.models.user import (
     MemberListResponse,
     PasswordChangeRequest,
     UserResponse,
     UserUpdateRequest,
 )
-from backend.services import user_service
+from backend.services import reply_service, topic_service, user_service
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -65,6 +67,26 @@ def change_password(
 def delete_me(current: CurrentUser = Depends(get_current_user)):
     user_service.delete_self(current.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/me/topics",
+    response_model=list[Topic],
+    summary="List the topics you created, including your private ones",
+)
+def my_topics(current: CurrentUser = Depends(get_current_user)):
+    # Self-only view: get_topics_by_author() keeps anonymous authors visible,
+    # so it must never be reused to render somebody else's profile.
+    return topic_service.get_topics_by_author(current.id)
+
+
+@router.get(
+    "/me/replies",
+    response_model=list[Reply],
+    summary="List the replies you wrote",
+)
+def my_replies(current: CurrentUser = Depends(get_current_user)):
+    return reply_service.get_by_author(current.id)
 
 
 @router.get("/{user_id}", response_model=UserResponse, summary="Get a user's profile by ID")
