@@ -8,6 +8,10 @@
     topic: null,
     topics: [],
     topicQuery: "",
+    topicSort: "newest",
+    topicPage: 1,
+    topicPageSize: 20,
+    topicTotal: 0,
     tags: [],
     tagFilter: "",
     createTags: new Set(),
@@ -190,6 +194,8 @@
     $("#admin-nav-link").hidden = !isAdmin;
     $("#tag-request-toggle").hidden = !user || Boolean(user.is_blocked);
     if (!user || user.is_blocked) toggleTagRequestForm(false);
+    // Totals are for signed-out visitors; members get the live feed instead.
+    $("#stats-strip").hidden = Boolean(user);
     pill.classList.toggle("is-signed-in", Boolean(user));
     pill.classList.toggle("is-admin", isAdmin);
     pill.hidden = !user;
@@ -616,6 +622,8 @@
     const article = document.createElement("article");
     article.className = "reply-item";
     article.id = `reply-${reply.id}`;
+    const isBest = Boolean(state.topic && state.topic.best_reply_id === reply.id);
+    if (isBest) article.classList.add("is-best");
     const meta = document.createElement("div");
     meta.className = "reply-meta";
     const author = document.createElement("span");
@@ -630,6 +638,12 @@
         : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
     }
     meta.append(author, date);
+    if (isBest) {
+      const best = document.createElement("span");
+      best.className = "badge badge-best";
+      best.textContent = "Best answer";
+      meta.append(best);
+    }
 
     const content = document.createElement("p");
     content.className = "reply-content";
@@ -707,6 +721,19 @@
     });
     undoVote.hidden = myVote === undefined;
     actions.append(undoVote);
+    const canMarkBest = Boolean(
+      state.currentUser
+      && state.topic
+      && !state.currentUser.is_blocked
+      && (isAdmin || state.currentUser.id === state.topic.author_id),
+    );
+    if (canMarkBest) {
+      actions.append(makeButton(
+        isBest ? "Clear best answer" : "Mark best answer",
+        "button button-quiet",
+        () => markBestAnswer(isBest ? null : reply.id),
+      ));
+    }
     if (canEdit) {
       actions.append(makeButton("Edit", "button button-outline", () => showReplyEditor(article, reply)));
     }
@@ -766,17 +793,6 @@
     return empty;
   }
 
-  function topicMatchesQuery(topic, query) {
-    const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return true;
-    return [topic.title, topic.content, ...(topic.tags || [])]
-      .some((value) => String(value).toLocaleLowerCase().includes(needle));
-  }
-
-  function topicMatchesTag(topic, tag) {
-    return !tag || (topic.tags || []).includes(tag);
-  }
-
   function tagChip(label, className, onActivate) {
     const chip = document.createElement("button");
     chip.type = "button";
@@ -797,8 +813,9 @@
     wrap.hidden = false;
     const select = (value) => {
       state.tagFilter = value;
+      state.topicPage = 1;
       renderTagFilter();
-      renderTopics();
+      loadTopics();
     };
     chips.append(tagChip("All", `tag-chip${state.tagFilter === "" ? " is-active" : ""}`, () => select("")));
     for (const name of state.tags) {
@@ -889,32 +906,37 @@
   function renderTopics() {
     const container = $("#topic-list");
     container.replaceChildren();
-    const query = state.topicQuery;
+
+    const filtered = state.tagFilter ? ` tagged “${state.tagFilter}”` : "";
+    const searched = state.topicQuery ? ` matching “${state.topicQuery}”` : "";
 
     if (!state.topics.length) {
-      $("#feed-subtitle").textContent = "Community conversations";
-      container.append(emptyFeed("No discussions yet", "Start the first conversation with the “New discussion” button."));
+      const hasFilters = Boolean(state.topicQuery || state.tagFilter);
+      $("#feed-subtitle").textContent = hasFilters ? "No matching discussions" : "Community conversations";
+      container.append(hasFilters
+        ? emptyFeed("No matches", "Try a different search or choose “All” in the tag filter.")
+        : emptyFeed("No discussions yet", "Start the first conversation with the “New discussion” button."));
       return;
     }
 
-    const visible = state.topics.filter(
-      (topic) => topicMatchesQuery(topic, query) && topicMatchesTag(topic, state.tagFilter),
-    );
-    const filtered = state.tagFilter ? ` tagged “${state.tagFilter}”` : "";
-    $("#feed-subtitle").textContent = query
-      ? `${visible.length} of ${state.topics.length} discussions${filtered} match “${query}”`
-      : `${visible.length}${filtered} ${visible.length === 1 ? "discussion" : "discussions"}`;
+    $("#feed-subtitle").textContent =
+      `${state.topicTotal} discussion${state.topicTotal === 1 ? "" : "s"}${filtered}${searched}`;
 
-    if (!visible.length) {
-      const message = state.tagFilter
-        ? `No discussions are tagged “${state.tagFilter}”. Choose “All” to see everything.`
-        : `Nothing matches “${query}”. Clear the search to see every discussion.`;
-      container.append(emptyFeed("No matches", message));
-      return;
-    }
-
-    for (const topic of visible) container.append(makeTopicCard(topic));
+    for (const topic of state.topics) container.append(makeTopicCard(topic));
     markActiveTopic();
+  }
+
+  function renderPager() {
+    const pager = $("#feed-pager");
+    const pages = Math.max(1, Math.ceil(state.topicTotal / state.topicPageSize));
+    if (state.topicTotal <= state.topicPageSize) {
+      pager.hidden = true;
+      return;
+    }
+    pager.hidden = false;
+    $("#feed-page-label").textContent = `Page ${state.topicPage} of ${pages}`;
+    $("#feed-prev").disabled = state.topicPage <= 1;
+    $("#feed-next").disabled = state.topicPage >= pages;
   }
 
   function markActiveTopic() {
@@ -979,6 +1001,24 @@
       actions.append(makeButton("Invite member", "button button-quiet", () => {
         toggleInviteForm($("#topic-invite-form").hidden);
       }));
+    }
+
+    if (user.role === "admin") {
+      actions.append(makeButton(
+        topic.is_locked ? "Unlock" : "Lock",
+        "button button-quiet",
+        () => runTopicAction($("#topic-detail-message"), async () => {
+          const updated = await apiFetch(`/api/topic/${topic.id}/lock`, {
+            method: "PATCH",
+            body: { is_locked: !topic.is_locked },
+          });
+          state.topic = updated;
+          renderTopicDetail();
+          syncComposers();
+          await loadTopics();
+          showToast(updated.is_locked ? "Discussion locked." : "Discussion unlocked.");
+        }),
+      ));
     }
 
     if (!topic.is_locked) {
@@ -1263,16 +1303,166 @@
     const list = $("#topic-list");
     list.setAttribute("aria-busy", "true");
     try {
-      const payload = await apiFetch("/api/topic");
+      const payload = await apiFetch(`/api/topic${queryString({
+        q: state.topicQuery,
+        sort: state.topicSort,
+        tag: state.tagFilter,
+        page: state.topicPage,
+        page_size: state.topicPageSize,
+      })}`);
       state.topics = Array.isArray(payload.items) ? payload.items : [];
+      state.topicTotal = Number(payload.total) || 0;
       renderTopics();
+      renderPager();
       showMessage($("#feed-message"), "");
     } catch (error) {
       state.topics = [];
+      state.topicTotal = 0;
       renderTopics();
+      renderPager();
       showMessage($("#feed-message"), `Could not load discussions: ${messageForError(error)}`, true);
     } finally {
       list.removeAttribute("aria-busy");
+    }
+  }
+
+  async function markBestAnswer(replyId) {
+    if (!state.topic) return;
+    const topicId = state.topic.id;
+    await runReplyAction(async () => {
+      const updated = await apiFetch(`/api/topic/edit/${topicId}`, {
+        method: "PATCH",
+        body: { best_reply_id: replyId },
+      });
+      state.topic = updated;
+      renderTopicDetail();
+      await loadReplies(topicId);
+      showToast(replyId ? "Best answer selected." : "Best answer cleared.");
+    });
+  }
+
+  async function applySearch(query) {
+    state.topicQuery = query;
+    state.topicPage = 1;
+    await loadTopics();
+
+    if (!query) return;
+    if (state.topicTotal === 1 && state.topics.length === 1) {
+      await openTopic(state.topics[0].id)
+        .catch((error) => showMessage($("#reply-message"), messageForError(error), true));
+      return;
+    }
+    if (!state.topicTotal) {
+      const topicId = Number(query);
+      if (Number.isSafeInteger(topicId) && topicId > 0) {
+        try {
+          await openTopic(topicId);
+          return;
+        } catch (error) {
+          showToast(`No discussion #${topicId} found.`, true);
+          return;
+        }
+      }
+      showToast(`No discussions match “${query}”.`, true);
+      return;
+    }
+    $("#main-content").scrollIntoView({ behavior: "smooth", block: "start" });
+    const firstCard = $(".topic-card");
+    if (firstCard) firstCard.focus();
+  }
+
+  async function loadStats() {
+    try {
+      const stats = await apiFetch("/api/stats");
+      $("#stats-users").textContent = String(stats.users ?? 0);
+      $("#stats-topics").textContent = String(stats.topics ?? 0);
+      $("#stats-replies").textContent = String(stats.replies ?? 0);
+    } catch {
+      // Totals are decorative for signed-out visitors; never block the page.
+      $("#stats-strip").hidden = true;
+    }
+  }
+
+  async function loadMyActivity() {
+    if (!state.currentUser) return;
+    const message = $("#my-activity-message");
+    showMessage(message, "");
+    try {
+      const [topics, replies] = await Promise.all([
+        apiFetch("/api/users/me/topics"),
+        apiFetch("/api/users/me/replies"),
+      ]);
+      renderMyTopics(topics);
+      renderMyReplies(replies);
+    } catch (error) {
+      showMessage(message, messageForError(error), true);
+    }
+  }
+
+  function renderMyTopics(topics) {
+    const list = $("#my-topics-list");
+    list.replaceChildren();
+    if (!topics.length) {
+      const empty = document.createElement("p");
+      empty.className = "list-placeholder";
+      empty.textContent = "You have not started a discussion yet.";
+      list.append(empty);
+      return;
+    }
+    for (const topic of topics) {
+      const row = document.createElement("div");
+      row.className = "user-row";
+      const identity = document.createElement("div");
+      identity.className = "user-identity";
+      const name = document.createElement("strong");
+      name.textContent = topic.title;
+      const detail = document.createElement("span");
+      detail.textContent = [
+        `Topic #${topic.id}`,
+        `${topic.reply_count ?? 0} ${topic.reply_count === 1 ? "reply" : "replies"}`,
+        topic.is_private ? "private" : null,
+      ].filter(Boolean).join(" · ");
+      identity.append(name, detail);
+      const controls = document.createElement("div");
+      controls.className = "user-controls";
+      controls.append(makeButton("Open", "button button-quiet", () => {
+        openTopic(topic.id)
+          .catch((error) => showMessage($("#my-activity-message"), messageForError(error), true));
+      }));
+      row.append(identity, controls);
+      list.append(row);
+    }
+  }
+
+  function renderMyReplies(replies) {
+    const list = $("#my-replies-list");
+    list.replaceChildren();
+    if (!replies.length) {
+      const empty = document.createElement("p");
+      empty.className = "list-placeholder";
+      empty.textContent = "You have not replied yet.";
+      list.append(empty);
+      return;
+    }
+    for (const reply of replies) {
+      const row = document.createElement("div");
+      row.className = "user-row";
+      const identity = document.createElement("div");
+      identity.className = "user-identity";
+      const text = document.createElement("strong");
+      const content = String(reply.content || "");
+      text.textContent = content.length > 80 ? `${content.slice(0, 80)}…` : content;
+      const detail = document.createElement("span");
+      detail.textContent = `Reply #${reply.id} · topic #${reply.topic_id} · +${reply.upvote} / ${reply.downvote}`;
+      identity.append(text, detail);
+      const controls = document.createElement("div");
+      controls.className = "user-controls";
+      controls.append(makeButton("Open topic", "button button-quiet", () => {
+        openTopic(reply.topic_id)
+          .catch((error) => showMessage($("#my-activity-message"), messageForError(error), true));
+      }));
+      row.append(identity, controls);
+      list.append(row);
     }
   }
 
@@ -1524,6 +1714,11 @@
 
     bindForm($("#directory-search-form"), $("#directory-message"), async () => searchUsers());
 
+    const myActivity = $("#my-activity");
+    myActivity.addEventListener("toggle", () => {
+      if (myActivity.open) loadMyActivity();
+    });
+
     const closeAccountMenu = () => {
       $("#account-menu").hidden = true;
       $("#auth-pill").setAttribute("aria-expanded", "false");
@@ -1655,39 +1850,43 @@
 
     $("#topic-search-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      const input = $("#topic-search");
-      const query = input.value.trim();
-      state.topicQuery = query;
-      renderTopics();
-      if (!query) return;
+      await applySearch($("#topic-search").value.trim());
+    });
 
-      const matches = state.topics.filter((topic) => topicMatchesQuery(topic, query));
-      if (!matches.length) {
-        const topicId = Number(query);
-        if (Number.isSafeInteger(topicId) && topicId > 0) {
-          try {
-            await openTopic(topicId);
-            return;
-          } catch (error) {
-            showToast(`No discussion #${topicId} found.`, true);
-            return;
-          }
-        }
-        showToast(`No discussions match “${query}”.`, true);
-        return;
-      }
-      if (matches.length === 1) {
-        await openTopic(matches[0].id).catch((error) => showMessage($("#reply-message"), messageForError(error), true));
-        return;
-      }
-      $("#main-content").scrollIntoView({ behavior: "smooth", block: "start" });
-      const firstCard = $(".topic-card");
-      if (firstCard) firstCard.focus();
+    $("#feed-sort").addEventListener("change", () => {
+      state.topicSort = $("#feed-sort").value;
+      state.topicPage = 1;
+      loadTopics();
+    });
+
+    $("#feed-prev").addEventListener("click", () => {
+      if (state.topicPage <= 1) return;
+      state.topicPage -= 1;
+      loadTopics();
+    });
+
+    $("#feed-next").addEventListener("click", () => {
+      state.topicPage += 1;
+      loadTopics();
+    });
+
+    // Typing searches the server (title + content), debounced so we do not fire
+    // a request per keystroke. "search" fires on the native clear button.
+    let searchTimer = null;
+    $("#topic-search").addEventListener("input", () => {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => {
+        state.topicQuery = $("#topic-search").value.trim();
+        state.topicPage = 1;
+        loadTopics();
+      }, 300);
     });
 
     $("#topic-search").addEventListener("search", () => {
+      window.clearTimeout(searchTimer);
       state.topicQuery = $("#topic-search").value.trim();
-      renderTopics();
+      state.topicPage = 1;
+      loadTopics();
     });
 
     bindForm($("#reply-create-form"), $("#reply-compose-message"), async (data) => {
@@ -1703,6 +1902,7 @@
 
     renderAuth();
     loadTags();
+    loadStats();
     loadTopics();
     const initialTopic = Number(new URLSearchParams(window.location.search).get("topic"));
     if (Number.isSafeInteger(initialTopic) && initialTopic > 0) {

@@ -309,6 +309,21 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
   margin-bottom: 20px;
 }
 .section-heading h2 { margin: 0 0 3px; font-size: 18px; font-weight: 700; line-height: 1.35; }
+.feed-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.feed-sort {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font: 600 12px var(--font-ui);
+}
+.hero-stats { display: flex; flex-wrap: wrap; gap: 7px 18px; margin: 12px 0 0; color: var(--text-muted); font: 10px var(--font-mono); text-transform: uppercase; letter-spacing: .05em; }
+.hero-stats strong { color: #086B50; font-size: 13px; }
+.feed-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.feed-pager span { color: var(--text-muted); font: 10px var(--font-mono); }
 #feed-title::before, #reply-title::before {
   display: inline-block;
   width: 8px;
@@ -426,6 +441,10 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 .placeholder-line { display: block; width: 34px; height: 2px; margin: 0 auto 10px; background: #B6D7C9; }
 .reply-item { padding: 16px 0; border-top: 1px solid var(--border); }
 .reply-item:first-child { border-top: 0; }
+.reply-item.is-best { margin: 0 -12px; padding: 16px 12px; background: #F6FBF8; box-shadow: inset 3px 0 0 var(--accent-mint); }
+.badge-best { background: var(--accent-mint-soft); color: #086B50; }
+.my-activity-body { display: grid; gap: 10px; padding-bottom: 12px; }
+.my-activity-body h3 { margin: 6px 0 0; font-size: 12px; }
 .reply-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 9px; color: var(--text-muted); font-size: 12px; }
 .reply-author { color: #086B50; }
 .reply-content { max-width: 75ch; margin: 0; color: #253F34; font-size: 16px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }

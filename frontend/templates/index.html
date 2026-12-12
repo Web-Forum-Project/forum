@@ -38,6 +38,11 @@
       <div>
         <h1>Latest discussions</h1>
         <p class="lead">A quieter place for questions worth sitting with and answers worth sharing.</p>
+        <div class="hero-stats" id="stats-strip" hidden>
+          <span><strong id="stats-users">—</strong> members</span>
+          <span><strong id="stats-topics">—</strong> discussions</span>
+          <span><strong id="stats-replies">—</strong> replies</span>
+        </div>
       </div>
     </header>
 
@@ -47,7 +52,13 @@
           <h2 id="feed-title">Discussions</h2>
           <p id="feed-subtitle">Community conversations</p>
         </div>
-        <button class="button button-coral button-small" id="new-topic-toggle" type="button" aria-expanded="false" aria-controls="topic-create-form" hidden>New discussion</button>
+        <div class="feed-controls">
+          <select id="feed-sort" class="feed-sort" aria-label="Sort discussions">
+            <option value="newest">Newest first</option>
+            <option value="replies">Most replies</option>
+          </select>
+          <button class="button button-coral button-small" id="new-topic-toggle" type="button" aria-expanded="false" aria-controls="topic-create-form" hidden>New discussion</button>
+        </div>
       </div>
 
       <form class="topic-composer" id="topic-create-form" hidden>
@@ -107,6 +118,12 @@
         <p class="list-placeholder">Loading discussions…</p>
       </div>
       <div class="inline-message" id="feed-message" role="status" hidden></div>
+
+      <nav class="feed-pager" id="feed-pager" aria-label="Discussion pages" hidden>
+        <button class="button button-quiet button-small" id="feed-prev" type="button">Previous</button>
+        <span id="feed-page-label"></span>
+        <button class="button button-quiet button-small" id="feed-next" type="button">Next</button>
+      </nav>
     </section>
 
     <section class="invitations-section" id="invitations-section" aria-labelledby="invitations-title" hidden>
@@ -313,6 +330,16 @@
           <button class="button button-outline button-full" type="submit" data-submit data-loading="Saving…">Save profile</button>
           <div class="inline-message" id="profile-message" role="status" hidden></div>
         </form>
+        <details class="account-actions" id="my-activity">
+          <summary>My topics and replies</summary>
+          <div class="my-activity-body">
+            <div class="inline-message" id="my-activity-message" role="status" hidden></div>
+            <h3>My topics</h3>
+            <div class="user-list" id="my-topics-list"></div>
+            <h3>My replies</h3>
+            <div class="user-list" id="my-replies-list"></div>
+          </div>
+        </details>
         <details class="account-actions">
           <summary>Account settings</summary>
           <form class="stack-form settings-form" id="password-form">
