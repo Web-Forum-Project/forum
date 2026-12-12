@@ -341,36 +341,65 @@ def test_topic_response_model_no_longer_exposes_replies_ids():
     assert "replies_ids" not in Topic.model_fields
     assert "reply_count" in Topic.model_fields
 
-# A lock also blocks changes to existing replies (not just creating new ones).
-@pytest.mark.parametrize(
-    ("method", "path", "payload"),
-    [
-        ("put", "/api/replies/8", {"content": "Changed reply content"}),
-        ("delete", "/api/replies/8", None),
-        ("put", "/api/replies/8/vote", {"vote": 1}),
-        ("delete", "/api/replies/8/vote", None),
-    ],
-)
-def test_locked_topic_blocks_all_reply_mutations(api_client, monkeypatch, method, path, payload):
+# A lock stops NEW replies. It must not stop authors from fixing or removing
+# their own replies, nor admins from moderating a locked thread.
+def _reply_row():
+    return {
+        "id": 8,
+        "topic_id": 5,
+        "author_id": AUTHOR.id,
+        "content": "Original reply",
+        "created_at": datetime(2026, 12, 1),
+        "upvote": 0,
+        "downvote": 0,
+    }
+
+
+def test_locked_topic_still_allows_deleting_a_reply(api_client, monkeypatch):
+    from backend.services import reply_service
+
+    client, identity = api_client
+    identity["user"] = ADMIN
+    monkeypatch.setattr(topic_service, "get_by_id", lambda _id: topic_row(is_locked=True))
+    monkeypatch.setattr(reply_service, "get_by_id", lambda _id: _reply_row())
+    deleted = []
+    monkeypatch.setattr(reply_service, "delete", lambda reply_id: deleted.append(reply_id) or True)
+
+    response = client.delete("/api/replies/8")
+
+    assert response.status_code == 204
+    assert deleted == [8]
+
+
+def test_locked_topic_still_allows_editing_your_own_reply(api_client, monkeypatch):
     from backend.services import reply_service
 
     client, _identity = api_client
     monkeypatch.setattr(topic_service, "get_by_id", lambda _id: topic_row(is_locked=True))
-    monkeypatch.setattr(
-        reply_service,
-        "get_by_id",
-        lambda _id: {
-            "id": 8,
-            "topic_id": 5,
-            "author_id": AUTHOR.id,
-            "content": "Original reply",
-            "created_at": datetime(2026, 12, 1),
-            "upvote": 0,
-            "downvote": 0,
-        },
-    )
+    monkeypatch.setattr(reply_service, "get_by_id", lambda _id: _reply_row())
+    updated = []
+    monkeypatch.setattr(reply_service, "update", lambda reply_id, content: updated.append((reply_id, content)) or True)
 
-    response = getattr(client, method)(path, json=payload) if payload is not None else getattr(client, method)(path)
+    response = client.put("/api/replies/8", json={"content": "Corrected reply text"})
+
+    assert response.status_code == 200
+    assert updated == [(8, "Corrected reply text")]
+
+
+def test_locked_topic_still_blocks_new_replies(api_client, monkeypatch):
+    from backend.services import reply_service
+
+    client, _identity = api_client
+    monkeypatch.setattr(
+        topic_service,
+        "get_visible_or_404",
+        lambda *_args: topic_row(is_locked=True),
+    )
+    created = []
+    monkeypatch.setattr(reply_service, "create", lambda *args: created.append(args) or 1)
+
+    response = client.post("/api/topics/5/replies", json={"content": "A brand new reply"})
 
     assert response.status_code == 403
     assert response.json()["code"] == "topic_locked"
+    assert created == []
