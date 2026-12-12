@@ -8,6 +8,10 @@
     topic: null,
     topics: [],
     topicQuery: "",
+    tags: [],
+    tagFilter: "",
+    createTags: new Set(),
+    editTags: new Set(),
     myVotes: new Map(),
   };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -184,6 +188,8 @@
     $("#profile-panel").hidden = !user;
     $("#directory").hidden = !isAdmin;
     $("#admin-nav-link").hidden = !isAdmin;
+    $("#tag-request-toggle").hidden = !user || Boolean(user.is_blocked);
+    if (!user || user.is_blocked) toggleTagRequestForm(false);
     pill.classList.toggle("is-signed-in", Boolean(user));
     pill.classList.toggle("is-admin", isAdmin);
     pill.hidden = !user;
@@ -763,7 +769,66 @@
   function topicMatchesQuery(topic, query) {
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return true;
-    return [topic.title, topic.content].some((value) => String(value).toLocaleLowerCase().includes(needle));
+    return [topic.title, topic.content, ...(topic.tags || [])]
+      .some((value) => String(value).toLocaleLowerCase().includes(needle));
+  }
+
+  function topicMatchesTag(topic, tag) {
+    return !tag || (topic.tags || []).includes(tag);
+  }
+
+  function tagChip(label, className, onActivate) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = className;
+    chip.textContent = label;
+    if (onActivate) chip.addEventListener("click", onActivate);
+    return chip;
+  }
+
+  function renderTagFilter() {
+    const wrap = $("#tag-filter");
+    const chips = $("#tag-filter-chips");
+    chips.replaceChildren();
+    if (!state.tags.length) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const select = (value) => {
+      state.tagFilter = value;
+      renderTagFilter();
+      renderTopics();
+    };
+    chips.append(tagChip("All", `tag-chip${state.tagFilter === "" ? " is-active" : ""}`, () => select("")));
+    for (const name of state.tags) {
+      chips.append(tagChip(name, `tag-chip${state.tagFilter === name ? " is-active" : ""}`, () => select(name)));
+    }
+  }
+
+  function renderTagChoices(container, selected) {
+    if (!container) return;
+    container.replaceChildren();
+    if (!state.tags.length) {
+      const empty = document.createElement("span");
+      empty.className = "field-hint";
+      empty.textContent = "No approved tags yet — request one below the list.";
+      container.append(empty);
+      return;
+    }
+    for (const name of state.tags) {
+      const isOn = selected.has(name);
+      const choice = tagChip(name, `tag-choice${isOn ? " is-selected" : ""}`, () => {
+        if (selected.has(name)) selected.delete(name);
+        else if (selected.size >= 8) {
+          showToast("A discussion can have at most 8 tags.", true);
+          return;
+        } else selected.add(name);
+        renderTagChoices(container, selected);
+      });
+      choice.setAttribute("aria-pressed", String(isOn));
+      container.append(choice);
+    }
   }
 
   function authorLabel(topic) {
@@ -799,6 +864,15 @@
     excerpt.className = "topic-card-excerpt";
     excerpt.textContent = plainText.length > 180 ? `${plainText.slice(0, 180)}…` : plainText;
 
+    const tagRow = document.createElement("span");
+    tagRow.className = "topic-card-tags";
+    for (const name of topic.tags || []) {
+      const chip = document.createElement("span");
+      chip.className = "badge badge-tag";
+      chip.textContent = name;
+      tagRow.append(chip);
+    }
+
     const meta = document.createElement("span");
     meta.className = "topic-card-meta";
     meta.textContent = [authorLabel(topic), formatDate(topic.created_at), `Topic #${topic.id}`]
@@ -807,6 +881,7 @@
 
     card.append(title);
     if (badges.childElementCount) card.append(badges);
+    if (tagRow.childElementCount) card.append(tagRow);
     card.append(excerpt, meta);
     return card;
   }
@@ -822,13 +897,19 @@
       return;
     }
 
-    const visible = state.topics.filter((topic) => topicMatchesQuery(topic, query));
+    const visible = state.topics.filter(
+      (topic) => topicMatchesQuery(topic, query) && topicMatchesTag(topic, state.tagFilter),
+    );
+    const filtered = state.tagFilter ? ` tagged “${state.tagFilter}”` : "";
     $("#feed-subtitle").textContent = query
-      ? `${visible.length} of ${state.topics.length} discussions match “${query}”`
-      : `${state.topics.length} ${state.topics.length === 1 ? "discussion" : "discussions"}`;
+      ? `${visible.length} of ${state.topics.length} discussions${filtered} match “${query}”`
+      : `${visible.length}${filtered} ${visible.length === 1 ? "discussion" : "discussions"}`;
 
     if (!visible.length) {
-      container.append(emptyFeed("No matches", `Nothing matches “${query}”. Clear the search to see every discussion.`));
+      const message = state.tagFilter
+        ? `No discussions are tagged “${state.tagFilter}”. Choose “All” to see everything.`
+        : `Nothing matches “${query}”. Clear the search to see every discussion.`;
+      container.append(emptyFeed("No matches", message));
       return;
     }
 
@@ -856,6 +937,8 @@
       $("#topic-edit-form").hidden = true;
       hideTopicMembers();
       toggleInviteForm(false);
+      toggleTagForm(false);
+      $("#topic-detail-tags").replaceChildren();
       return;
     }
 
@@ -873,6 +956,10 @@
     if (topic.is_locked) badges.append(topicBadge("Locked", "badge-locked"));
     if (topic.is_anonymous) badges.append(topicBadge("Anonymous", "badge-anonymous"));
 
+    const tagRow = $("#topic-detail-tags");
+    tagRow.replaceChildren();
+    for (const name of topic.tags || []) tagRow.append(topicBadge(name, "badge-tag"));
+
     const user = state.currentUser;
     const canManage = Boolean(user && (user.role === "admin"
       || (user.id != null && topic.author_id != null && user.id === topic.author_id)));
@@ -884,6 +971,7 @@
       hideTopicMembers();
     }
     toggleInviteForm(false);
+    toggleTagForm(false);
 
     if (!canManage || user.is_blocked) return;
 
@@ -895,6 +983,7 @@
 
     if (!topic.is_locked) {
       actions.append(makeButton("Edit", "button button-outline", showTopicEditor));
+      actions.append(makeButton("Edit tags", "button button-quiet", showTagEditor));
       actions.append(makeButton(
         topic.is_private ? "Make public" : "Make private",
         "button button-quiet",
@@ -923,6 +1012,50 @@
         },
       });
     }));
+  }
+
+  function toggleTagForm(show) {
+    const form = $("#topic-tag-form");
+    form.hidden = !show;
+    if (show) {
+      $("#topic-edit-tags").focus();
+      return;
+    }
+    showMessage($("#topic-tag-message"), "");
+  }
+
+  function showTagEditor() {
+    const topic = state.topic;
+    if (!topic) return;
+    state.editTags = new Set(topic.tags || []);
+    renderTagChoices($("#topic-edit-tags"), state.editTags);
+    $("#topic-tag-form").hidden = false;
+    showMessage($("#topic-tag-message"), "");
+  }
+
+  async function loadTags() {
+    try {
+      const tags = await apiFetch("/api/tags");
+      state.tags = (Array.isArray(tags) ? tags : []).map((tag) => tag.name);
+    } catch (error) {
+      state.tags = [];
+      showToast(`Could not load tags: ${messageForError(error)}`, true);
+    }
+    renderTagFilter();
+    renderTagChoices($("#topic-create-tags"), state.createTags);
+    renderTagChoices($("#topic-edit-tags"), state.editTags);
+  }
+
+  function toggleTagRequestForm(show) {
+    const form = $("#tag-request-form");
+    form.hidden = !show;
+    $("#tag-request-toggle").setAttribute("aria-expanded", String(show));
+    if (show) {
+      $("#tag-request-name").focus();
+      return;
+    }
+    form.reset();
+    showMessage($("#tag-request-message"), "");
   }
 
   function hideTopicMembers() {
@@ -1192,6 +1325,8 @@
       return;
     }
     form.reset();
+    state.createTags.clear();
+    renderTagChoices($("#topic-create-tags"), state.createTags);
     showMessage($("#topic-create-message"), "");
   }
 
@@ -1424,6 +1559,7 @@
     $("#topic-create-cancel").addEventListener("click", () => toggleTopicCreateForm(false));
 
     bindForm($("#topic-create-form"), $("#topic-create-message"), async (data) => {
+      const chosenTags = [...state.createTags];
       const topic = await apiFetch("/api/topic/create", {
         method: "POST",
         body: {
@@ -1433,10 +1569,54 @@
           is_anonymous: data.get("is_anonymous") === "on",
         },
       });
+      if (chosenTags.length) {
+        try {
+          await apiFetch(`/api/topics/${topic.id}/tags`, {
+            method: "PUT",
+            body: { tags: chosenTags },
+          });
+        } catch (error) {
+          // The topic exists either way; a rejected tag should not lose the post.
+          showToast(`Topic published, but the tags were not saved: ${messageForError(error)}`, true);
+        }
+      }
       toggleTopicCreateForm(false);
       await loadTopics();
       await openTopic(topic.id);
       showToast("Discussion published.");
+    });
+
+    bindForm($("#topic-tag-form"), $("#topic-tag-message"), async () => {
+      if (!state.topic) throw new Error("Open a discussion before editing its tags.");
+      const tags = [...state.editTags];
+      if (!tags.length) throw new Error("Pick at least one tag.");
+      const saved = await apiFetch(`/api/topics/${state.topic.id}/tags`, {
+        method: "PUT",
+        body: { tags },
+      });
+      state.topic.tags = (Array.isArray(saved) ? saved : []).map((tag) => tag.name);
+      toggleTagForm(false);
+      renderTopicDetail();
+      await loadTopics();
+      showToast("Tags updated.");
+    });
+
+    $("#topic-tag-cancel").addEventListener("click", () => toggleTagForm(false));
+
+    $("#tag-request-toggle").addEventListener("click", () => {
+      toggleTagRequestForm($("#tag-request-form").hidden);
+    });
+    $("#tag-request-cancel").addEventListener("click", () => toggleTagRequestForm(false));
+
+    bindForm($("#tag-request-form"), $("#tag-request-message"), async (data) => {
+      const name = String(data.get("name") || "").trim();
+      if (!name) throw new Error("Enter a tag name.");
+      await apiFetch("/api/tags/requests", {
+        method: "POST",
+        body: { name },
+      });
+      toggleTagRequestForm(false);
+      showToast(`Requested “${name}”. An admin has to approve it.`);
     });
 
     $("#topic-edit-cancel").addEventListener("click", () => {
@@ -1522,6 +1702,7 @@
     });
 
     renderAuth();
+    loadTags();
     loadTopics();
     const initialTopic = Number(new URLSearchParams(window.location.search).get("topic"));
     if (Number.isSafeInteger(initialTopic) && initialTopic > 0) {

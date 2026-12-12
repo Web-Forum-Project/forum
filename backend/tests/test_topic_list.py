@@ -5,7 +5,13 @@ from fastapi.testclient import TestClient
 
 from backend.core.dependencies import CurrentUser, get_optional_user
 from backend.main import app
-from backend.services import topic_service
+from backend.services import tag_service, topic_service
+
+
+@pytest.fixture(autouse=True)
+def stub_tag_lookup(monkeypatch):
+    """These tests mock SQL, so the tag join must not reach a real database."""
+    monkeypatch.setattr(tag_service, "get_tag_names_for_topics", lambda _ids: {})
 
 
 def _topic(topic_id: int, *, author_id: int = 1, is_private: bool = False) -> dict:

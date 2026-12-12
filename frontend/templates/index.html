@@ -69,6 +69,11 @@
           <input id="topic-create-anonymous" name="is_anonymous" type="checkbox">
           <span>Post anonymously — other members see “Anonymous” instead of your name.</span>
         </label>
+        <div class="field">
+          <span class="field-label" id="topic-create-tags-label">Tags</span>
+          <div class="tag-choices" id="topic-create-tags" role="group" aria-labelledby="topic-create-tags-label"></div>
+          <span class="field-hint">Pick up to 8 approved tags, or request a new one below the list.</span>
+        </div>
         <div class="composer-footer">
           <span class="field-hint">You can change both options after publishing.</span>
           <div class="composer-actions">
@@ -77,6 +82,25 @@
           </div>
         </div>
         <div class="inline-message" id="topic-create-message" role="status" hidden></div>
+      </form>
+
+      <div class="tag-filter" id="tag-filter" aria-labelledby="tag-filter-label" hidden>
+        <span class="tag-filter-label" id="tag-filter-label">Filter by tag</span>
+        <div class="tag-filter-chips" id="tag-filter-chips"></div>
+        <button class="button button-quiet button-small" id="tag-request-toggle" type="button" aria-expanded="false" aria-controls="tag-request-form" hidden>Request a tag</button>
+      </div>
+
+      <form class="tag-request-form" id="tag-request-form" hidden>
+        <div class="field">
+          <label for="tag-request-name">New tag</label>
+          <input id="tag-request-name" name="name" type="text" minlength="3" maxlength="16" placeholder="e.g. rust" autocomplete="off" required>
+          <span class="field-hint">3–16 characters, no spaces. An admin has to approve it before it can be used.</span>
+        </div>
+        <div class="composer-actions">
+          <button class="button button-quiet" id="tag-request-cancel" type="button">Cancel</button>
+          <button class="button button-mint" type="submit" data-submit data-loading="Sending…">Request tag</button>
+        </div>
+        <div class="inline-message" id="tag-request-message" role="status" hidden></div>
       </form>
 
       <div class="topic-list" id="topic-list" aria-live="polite" aria-busy="false">
@@ -109,6 +133,7 @@
         <h3 id="topic-detail-title"></h3>
         <p class="topic-detail-meta" id="topic-detail-meta"></p>
         <p class="topic-detail-content" id="topic-detail-content"></p>
+        <div class="topic-tags" id="topic-detail-tags"></div>
         <div class="topic-detail-actions" id="topic-detail-actions"></div>
         <div class="topic-members" id="topic-members" hidden>
           <h4 class="topic-members-title" id="topic-members-title">Members</h4>
@@ -127,6 +152,18 @@
           </div>
           <div class="directory-results" id="topic-invite-results"></div>
           <div class="inline-message" id="topic-invite-message" role="status" hidden></div>
+        </form>
+        <form class="topic-tag-form" id="topic-tag-form" hidden>
+          <div class="field">
+            <span class="field-label" id="topic-edit-tags-label">Tags for this discussion</span>
+            <div class="tag-choices" id="topic-edit-tags" role="group" aria-labelledby="topic-edit-tags-label"></div>
+            <span class="field-hint">A discussion keeps between 1 and 8 approved tags.</span>
+          </div>
+          <div class="composer-actions">
+            <button class="button button-quiet" id="topic-tag-cancel" type="button">Cancel</button>
+            <button class="button button-mint" type="submit" data-submit data-loading="Saving…">Save tags</button>
+          </div>
+          <div class="inline-message" id="topic-tag-message" role="status" hidden></div>
         </form>
         <form class="topic-edit-form" id="topic-edit-form" hidden>
           <div class="field">

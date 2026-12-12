@@ -32,6 +32,7 @@ class Topic(BaseModel):
     best_reply_id: int | None = None
     is_private: bool = False
     is_anonymous: bool = False
+    tags: list[str] = Field(default_factory=list)
     created_at: datetime
 
 

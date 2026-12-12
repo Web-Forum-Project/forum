@@ -15,7 +15,13 @@ from backend.core.exceptions import AuthorizationError, ConflictError, NotFoundE
 from backend.main import app
 from backend.routers import topic_router as topic_router_module
 from backend.models.topic import TopicUpdate
-from backend.services import topic_service
+from backend.services import tag_service, topic_service
+
+
+@pytest.fixture(autouse=True)
+def stub_tag_lookup(monkeypatch):
+    """These tests mock SQL, so the tag join must not reach a real database."""
+    monkeypatch.setattr(tag_service, "get_tag_names_for_topics", lambda _ids: {})
 
 
 AUTHOR = CurrentUser(10, "author", "user", False)
@@ -330,6 +336,27 @@ def test_topic_list_exposes_author_username(monkeypatch):
     topics = topic_service.get_all_topics(OTHER)
 
     assert topics[0]["author_username"] == "nikola"
+
+
+def test_topic_list_attaches_tag_names(monkeypatch):
+    monkeypatch.setattr(topic_service, "read_query", lambda *_args, **_kwargs: [topic_row()])
+    monkeypatch.setattr(
+        tag_service,
+        "get_tag_names_for_topics",
+        lambda ids: {topic_id: ["python", "sql"] for topic_id in ids},
+    )
+
+    topics = topic_service.get_all_topics(OTHER)
+
+    assert topics[0]["tags"] == ["python", "sql"]
+
+
+def test_topic_without_tags_gets_an_empty_list(monkeypatch):
+    monkeypatch.setattr(topic_service, "read_query", lambda *_args, **_kwargs: [topic_row()])
+
+    topics = topic_service.get_all_topics(OTHER)
+
+    assert topics[0]["tags"] == []
 
 
 def test_anonymous_topic_list_keeps_author_id_for_the_author(monkeypatch):

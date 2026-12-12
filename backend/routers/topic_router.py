@@ -17,6 +17,7 @@ from backend.models.topic import (
 )
 from backend.services.topic_service import (
     accept_invitation,
+    attach_topic_tags,
     create_topic,
     del_topic,
     get_all_topics,
@@ -58,7 +59,7 @@ def my_invitations(user: CurrentUser = Depends(get_current_user)):
 @router_topic.get("/{topic_id}", status_code=status.HTTP_200_OK, response_model=Topic)
 def get_topic_by_id(topic_id: int, user: CurrentUser | None = Depends(get_optional_user)):
     topic = get_visible_or_404(topic_id, user)
-    return prepare_topic_response(topic, user)
+    return attach_topic_tags([prepare_topic_response(topic, user)])[0]
 
 
 @router_topic.post("/create", response_model=Topic, status_code=status.HTTP_201_CREATED)

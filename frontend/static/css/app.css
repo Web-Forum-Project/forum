@@ -379,6 +379,41 @@ h1 { max-width: 720px; margin-bottom: 9px; font-size: clamp(29px, 4vw, 42px); fo
 .field input::placeholder, .reply-composer textarea::placeholder { color: #526B61; opacity: 1; }
 .field input:focus-visible, .field select:focus-visible, .reply-composer textarea:focus-visible { border-color: var(--accent-mint); outline-offset: 1px; }
 .field-hint { color: var(--text-muted); font-size: 12px; }
+.field-label { color: #324F43; font: 700 11px/1.35 var(--font-ui); }
+
+.tag-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+.tag-filter-label { color: var(--text-muted); font: 10px var(--font-mono); text-transform: uppercase; letter-spacing: .04em; }
+.tag-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-chip {
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-input);
+  border-radius: 999px;
+  background: var(--surface);
+  color: #324F43;
+  cursor: pointer;
+  font: 11px var(--font-mono);
+}
+.tag-chip:hover { border-color: #9FC7B6; }
+.tag-chip.is-active { border-color: var(--primary); background: var(--accent-mint-soft); color: #086B50; font-weight: 700; }
+.tag-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-choice {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: #324F43;
+  cursor: pointer;
+  font: 11px var(--font-mono);
+}
+.tag-choice:hover { border-color: #9FC7B6; }
+.tag-choice.is-selected { border-color: var(--primary); background: var(--accent-mint-soft); color: #086B50; font-weight: 700; }
+.badge-tag { background: #EEF4EF; color: #2C5545; }
+.topic-card-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.topic-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.topic-tag-form, .tag-request-form { display: grid; gap: 10px; margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--border); }
+.tag-request-form { margin: 0 0 14px; padding: 14px; border: 1px dashed #B7D0C5; }
 .reply-list { margin-top: 16px; }
 .list-placeholder {
   margin: 0;

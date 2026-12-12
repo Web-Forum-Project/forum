@@ -3,6 +3,7 @@ from backend.core.dependencies import CurrentUser, ROLE_ADMIN
 from backend.core.exceptions import AuthorizationError, NotFoundError, ConflictError
 from backend.db.database import read_one, read_query, insert_query, update_query
 from backend.models.topic import TopicUpdate
+from backend.services import tag_service
 
 # Topics are read together with their author's username so the UI can show a
 # handle instead of a bare numeric id. LEFT JOIN keeps a topic readable even if
@@ -37,10 +38,23 @@ def prepare_topic_response(topic: dict, viewer: CurrentUser | None = None) -> di
 
     return response
 
+def attach_topic_tags(topics: list[dict]) -> list[dict]:
+    """Attach tag names to already-prepared topic payloads.
+
+    One query for the whole list, so a feed of N topics does not become N
+    extra requests to /topics/{id}/tags.
+    """
+    names = tag_service.get_tag_names_for_topics([topic["id"] for topic in topics])
+    for topic in topics:
+        topic["tags"] = names.get(topic["id"], [])
+    return topics
+
+
 def get_all_topics(user: CurrentUser | None = None) -> list[dict]:
     """Topics the caller may see; private ones are hidden unless can_view allows."""
     topics = read_query(f"SELECT {_TOPIC_COLUMNS}{_TOPIC_FROM}")
-    return [prepare_topic_response(topic, user) for topic in topics if can_view(topic, user)]
+    visible = [prepare_topic_response(topic, user) for topic in topics if can_view(topic, user)]
+    return attach_topic_tags(visible)
 def get_by_id(topic_id: int) -> dict | None:
     return read_one(
         f"SELECT {_TOPIC_COLUMNS}{_TOPIC_FROM} WHERE t.id = ?",
@@ -69,7 +83,7 @@ def create_topic(topic_data, user: CurrentUser) -> dict:
         ),
     )
     # The creator is the viewer, so an anonymous topic still returns author_id.
-    return prepare_topic_response(get_or_404(topic_id), user)
+    return attach_topic_tags([prepare_topic_response(get_or_404(topic_id), user)])[0]
 
 def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
     topic = get_or_404(topic_id)
@@ -88,7 +102,7 @@ def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
     }
 
     if not updates:
-        return prepare_topic_response(topic, user)
+        return attach_topic_tags([prepare_topic_response(topic, user)])[0]
 
     set_clause = ", ".join(f"{key} = ?" for key in updates)
 
@@ -97,7 +111,7 @@ def topic_edit(topic_id: int, topic_data: TopicUpdate, user: CurrentUser):
         (*updates.values(), topic_id),
     )
 
-    return prepare_topic_response(get_by_id(topic_id), user)
+    return attach_topic_tags([prepare_topic_response(get_by_id(topic_id), user)])[0]
 
 def del_topic(topic_id: int, user: CurrentUser) -> None:
     topic = get_or_404(topic_id)
