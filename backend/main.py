@@ -20,6 +20,7 @@ from backend.routers import (
     admin_user_router,
     auth_router,
     reply_router,
+    stats_router,
     tag_router,
     topic_router,
     user_router,
@@ -52,6 +53,7 @@ app.include_router(reply_router.router, prefix="/api")
 app.include_router(topic_router.router_topic, prefix="/api")
 app.include_router(tag_router.router, prefix="/api")
 app.include_router(tag_router.admin_router, prefix="/api")
+app.include_router(stats_router.router, prefix="/api")
 
 app.mount(
     "/static",
