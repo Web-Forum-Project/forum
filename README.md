@@ -195,6 +195,7 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/health` | API and database health |
+| `GET` | `/api/stats` | Public totals: users, topics, replies |
 | `POST` | `/api/auth/register` | Create an account |
 | `POST` | `/api/auth/login` | Log in, receive a Bearer token |
 | `GET` | `/api/users?q=` | Search members (public fields) |
@@ -202,18 +203,24 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 | `PATCH` | `/api/users/me` | Update current profile |
 | `PUT` | `/api/users/me/password` | Change password |
 | `DELETE` | `/api/users/me` | Delete own account |
+| `GET` | `/api/users/me/topics` | Topics you created (including your private ones) |
+| `GET` | `/api/users/me/replies` | Replies you wrote |
 | `GET` | `/api/users/{user_id}` | Profile by ID (self or admin) |
-| `GET` | `/api/topic` | Visible topics (private ones filtered) |
+| `GET` | `/api/topic` | Visible topics; accepts `?q=`, `?sort=newest\|replies`, `?tag=`, `?page=`, `?page_size=` |
+| `GET` | `/api/topic/top` | Ten most-replied-to and ten newest visible topics |
 | `POST` | `/api/topic/create` | Create a topic |
 | `GET` | `/api/topic/{topic_id}` | Topic details |
-| `PATCH` | `/api/topic/edit/{topic_id}` | Edit a topic (author or admin) |
+| `PATCH` | `/api/topic/edit/{topic_id}` | Edit a topic, or set/clear its best reply (author or admin) |
+| `PATCH` | `/api/topic/{topic_id}/lock` | Lock or unlock a topic (admin) |
 | `DELETE` | `/api/topic/delete/{topic_id}` | Delete a topic (author or admin) |
 | `GET` | `/api/topic/invitations` | Your pending invitations |
 | `GET` | `/api/topic/{topic_id}/members` | Members of a private topic |
 | `POST` | `/api/topic/{topic_id}/invitations` | Invite a member (author or admin) |
 | `POST` | `/api/topic/{topic_id}/invitations/accept` | Accept an invitation |
 | `POST` | `/api/topic/{topic_id}/invitations/reject` | Reject an invitation |
-| `DELETE` | `/api/topic/{topic_id}/invitations/{user_id}` | Withdraw an invitation |
+| `DELETE` | `/api/topic/{topic_id}/invitations/{user_id}` | Withdraw a pending invitation |
+| `DELETE` | `/api/topic/{topic_id}/members/{user_id}` | Remove an accepted member (author or admin) |
+| `DELETE` | `/api/topic/{topic_id}/members/me` | Leave a private topic you joined |
 | `GET` | `/api/topics/{topic_id}/replies` | List a topic's replies |
 | `POST` | `/api/topics/{topic_id}/replies` | Post a reply |
 | `GET` | `/api/replies/{reply_id}` | Read a reply |
@@ -221,11 +228,19 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 | `DELETE` | `/api/replies/{reply_id}` | Delete your reply (or admin) |
 | `PUT` | `/api/replies/{reply_id}/vote` | Upvote/downvote a reply |
 | `DELETE` | `/api/replies/{reply_id}/vote` | Remove your vote |
+| `GET` | `/api/tags` | Approved tags |
+| `POST` | `/api/tags/requests` | Request a new tag (needs admin approval) |
+| `GET` | `/api/topics/{topic_id}/tags` | Tags on one topic |
+| `PUT` | `/api/topics/{topic_id}/tags` | Replace a topic's tags (author or admin) |
 | `GET` | `/api/admin/users` | Search all users (admin) |
 | `GET` | `/api/admin/users/{user_id}` | Full profile (admin) |
 | `PATCH` | `/api/admin/users/{user_id}/role` | Promote/demote (admin) |
 | `POST` | `/api/admin/users/{user_id}/block` · `/unblock` | Block or unblock (admin) |
 | `DELETE` | `/api/admin/users/{user_id}` | Delete a user (admin) |
+| `GET` | `/api/admin/tags?status=` | All tags, filterable by status (admin) |
+| `POST` | `/api/admin/tags` | Create an approved tag (admin) |
+| `PATCH` | `/api/admin/tags/{tag_id}` | Approve or rename a tag (admin) |
+| `DELETE` | `/api/admin/tags/{tag_id}` | Delete a tag or reject a request (admin) |
 
 ## Showcase
 
