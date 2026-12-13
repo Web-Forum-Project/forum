@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.dependencies import CurrentUser, get_current_user
+from backend.core.exceptions import AuthenticationError, NotFoundError
 from backend.main import app
 from backend.models import user as user_models
 from backend.services import reply_service, topic_service, user_service
@@ -196,3 +197,35 @@ def test_member_can_still_edit_their_own_reply(api_client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["content"] == "Edited reply"
+
+
+@pytest.mark.parametrize(
+    ("error", "location"),
+    [
+        (None, "/?email_confirmed=1#login"),
+        (AuthenticationError("Token has expired", code="token_expired"), "/?email_confirmed=0#login"),
+        (NotFoundError("User not found", code="user_not_found"), "/?email_confirmed=0#login"),
+    ],
+    ids=["confirmed", "bad-link", "deleted-user"],
+)
+def test_confirm_email_link_redirects_to_the_login_page(api_client, monkeypatch, error, location):
+    client, _identity = api_client
+    tokens = []
+
+    def fake_confirm(token):
+        tokens.append(token)
+        if error:
+            raise error
+
+    monkeypatch.setattr(user_service, "confirm_email", fake_confirm)
+
+    response = client.get("/api/auth/confirm-email?token=abc", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert response.headers["location"] == location
+    assert tokens == ["abc"]
+
+
+def test_confirm_email_needs_a_token(api_client):
+    client, _identity = api_client
+    assert client.get("/api/auth/confirm-email").status_code == 422

@@ -2,13 +2,16 @@ from datetime import datetime
 
 import pytest
 
+from backend.core import config
 from backend.core.exceptions import (
     AuthenticationError,
+    AuthorizationError,
     BadRequestError,
     ConflictError,
     NotFoundError,
 )
 from backend.models.user import RegisterRequest, UserUpdateRequest
+from backend.core.security import create_access_token, create_email_token, decode_email_token
 from backend.services import user_service
 
 
@@ -21,6 +24,7 @@ def _profile(user_id=3):
         "username": "ada",
         "role": "user",
         "is_blocked": False,
+        "email_confirmed": True,
         "profile_picture": None,
         "created_at": datetime(2026, 1, 1),
     }
@@ -116,6 +120,64 @@ def test_register_translates_integrity_error(monkeypatch):
     assert error.value.code == "conflict"
 
 
+def test_register_emails_a_confirmation_link_for_the_new_user(monkeypatch):
+    sent = []
+    monkeypatch.setattr(user_service, "read_one", lambda *_args: None)
+    monkeypatch.setattr(user_service, "hash_password", lambda _password: "hash")
+    monkeypatch.setattr(user_service, "insert_query", lambda *_args: 3)
+    monkeypatch.setattr(user_service, "get_user_by_id", lambda user_id: _profile(user_id))
+    monkeypatch.setattr(user_service, "send_confirmation_email", lambda email, link: sent.append((email, link)))
+    payload = RegisterRequest(
+        first_name="Ada",
+        last_name="Lovelace",
+        email="ada@example.com",
+        username="ada",
+        password="a secure password",
+    )
+
+    user_service.register_user(payload)
+
+    [(email, link)] = sent
+    prefix = f"{config.APP_BASE_URL}/api/auth/confirm-email?token="
+    assert email == "ada@example.com"
+    assert link.startswith(prefix)
+    assert decode_email_token(link.removeprefix(prefix)) == 3
+
+
+def test_confirm_email_marks_the_user_as_confirmed(monkeypatch):
+    updates = []
+    monkeypatch.setattr(user_service, "get_user_by_id", lambda user_id: _profile(user_id))
+    monkeypatch.setattr(user_service, "update_query", lambda sql, params: updates.append((sql, params)) or 1)
+
+    user_service.confirm_email(create_email_token(3))
+
+    assert updates == [("UPDATE users SET email_confirmed = TRUE WHERE id = ?", (3,))]
+
+
+def _missing_user(_user_id):
+    raise NotFoundError("User not found", code="user_not_found")
+
+
+@pytest.mark.parametrize(
+    ("token", "get_user", "error"),
+    [
+        ("not-a-jwt", _profile, AuthenticationError),
+        (create_access_token(3), _profile, AuthenticationError),
+        (create_email_token(3), _missing_user, NotFoundError),
+    ],
+    ids=["garbage", "login-token", "deleted-user"],
+)
+def test_confirm_email_rejects_bad_links_without_updating(monkeypatch, token, get_user, error):
+    updates = []
+    monkeypatch.setattr(user_service, "get_user_by_id", get_user)
+    monkeypatch.setattr(user_service, "update_query", lambda *args: updates.append(args))
+
+    with pytest.raises(error):
+        user_service.confirm_email(token)
+
+    assert updates == []
+
+
 def test_authenticate_returns_user_without_password_hash(monkeypatch):
     row = {**_profile(), "password_hash": "stored-hash"}
     monkeypatch.setattr(user_service, "read_one", lambda *_args: row)
@@ -134,6 +196,25 @@ def test_authenticate_rejects_unknown_user_or_wrong_password(monkeypatch, row):
 
     with pytest.raises(AuthenticationError):
         user_service.authenticate("ada", "wrong")
+
+
+@pytest.mark.parametrize(
+    ("password_ok", "error", "code"),
+    [
+        (True, AuthorizationError, "email_not_confirmed"),
+        # A wrong password must not reveal that the account is unconfirmed.
+        (False, AuthenticationError, "invalid_credentials"),
+    ],
+)
+def test_authenticate_refuses_unconfirmed_users(monkeypatch, password_ok, error, code):
+    row = {**_profile(), "email_confirmed": False, "password_hash": "stored-hash"}
+    monkeypatch.setattr(user_service, "read_one", lambda *_args: row)
+    monkeypatch.setattr(user_service, "verify_password", lambda *_args: password_ok)
+
+    with pytest.raises(error) as raised:
+        user_service.authenticate("ada", "password")
+
+    assert raised.value.code == code
 
 
 def test_update_profile_updates_only_supplied_fields(monkeypatch):

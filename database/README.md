@@ -103,8 +103,17 @@ mariadb --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p \
   "$DB_NAME" < database/migrations/001_add_topic_anonymity.sql
 ```
 
-Dropping and recreating the database (the commands above) also picks the column
-up, but discards existing data.
+`schema.sql` also declares `users.email_confirmed`. On a database created before
+that, apply the second migration too. It adds the column and marks every
+existing user as confirmed, so nobody is locked out:
+
+```bash
+mariadb --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p \
+  "$DB_NAME" < database/migrations/002_add_email_confirmed.sql
+```
+
+Dropping and recreating the database (the commands above) also picks the
+columns up, but discards existing data.
 
 ## 4. Verify
 

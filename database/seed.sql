@@ -7,6 +7,9 @@ INSERT INTO users (id, first_name, last_name, email, username, password_hash, ro
 (5, 'Elena',  'Koleva',   'elena@example.com',  'elena',     '$2b$12$Q826kAgruCOHqyvcyD2PyuXDI6H48M3d8VhaMvJWhk7cYdBwUemQa', 'user',  0, '2026-02-14 16:20:00'),
 (6, 'Spammy', 'McSpam',   'spam@example.com',   'spammer',   '$2b$12$Q826kAgruCOHqyvcyD2PyuXDI6H48M3d8VhaMvJWhk7cYdBwUemQa', 'user',  1, '2026-03-01 03:00:00');
 
+-- Seed users have no confirmation link, so treat them as already confirmed.
+UPDATE users SET email_confirmed = TRUE;
+
 INSERT INTO tags (id, name, status, requested_by) VALUES
 (1, 'python',     'approved', 1),
 (2, 'sql',        'approved', 1),

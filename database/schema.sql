@@ -11,6 +11,7 @@ CREATE TABLE users (
     password_hash   VARCHAR(255) NOT NULL,
     role            VARCHAR(10)  NOT NULL DEFAULT 'user',
     is_blocked      BOOLEAN      NOT NULL DEFAULT FALSE,
+    email_confirmed BOOLEAN      NOT NULL DEFAULT FALSE,
     profile_picture VARCHAR(255) NULL,
     created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_user_role CHECK (role IN ('user', 'admin'))
