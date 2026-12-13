@@ -7,8 +7,16 @@ from backend.core.dependencies import (
     require_active_user,
     require_admin,
 )
-from backend.core.exceptions import AuthorizationError
-from backend.models.tag import TagCreate, TagResponse, TagStatus, TagUpdate, TopicTagsUpdate
+from backend.core.exceptions import AuthorizationError, BadRequestError
+from backend.models.tag import (
+    TagCreate,
+    TaggedTopic,
+    TagResponse,
+    TagStatus,
+    TagUpdate,
+    TopicTagsUpdate,
+    normalize_tag_filter,
+)
 from backend.services import tag_service, topic_service
 
 
@@ -31,6 +39,31 @@ def list_approved_tags():
 )
 def request_tag(payload: TagCreate, user: CurrentUser = Depends(require_active_user)):
     return tag_service.create_tag(payload.name, status="pending", requested_by=user.id)
+
+@router.get(
+    "/topics/tagged",
+    response_model=list[TaggedTopic],
+    summary="Topics that have ALL the given tags, newest first (?tag=python&tag=sql)",
+    responses={400: {"description": "Bad tag name, or not 1-8 tags"}},
+)
+def filter_topics_by_tags(
+    tag: list[str] = Query(default=[]),
+    user: CurrentUser | None = Depends(get_optional_user),
+):
+    try:
+        names = normalize_tag_filter(tag)
+    except ValueError as exc:
+        raise BadRequestError(str(exc), code="invalid_tag_filter") from exc
+
+    topic_ids = tag_service.get_topic_ids_with_all_tags(names)
+    # get_all_topics() already hides private topics the caller can't open and
+    # the author of anonymous topics, so the filter can't leak either.
+    topics = [topic for topic in topic_service.get_all_topics(user) if topic["id"] in topic_ids]
+    topics.sort(key=lambda topic: (topic["created_at"], topic["id"]), reverse=True)
+
+    tag_names = tag_service.get_tag_names_for_topics([topic["id"] for topic in topics])
+    return [{**topic, "tags": tag_names[topic["id"]]} for topic in topics]
+
 
 @router.get(
     "/topics/{topic_id}/tags",

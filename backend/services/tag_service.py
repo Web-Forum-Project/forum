@@ -165,3 +165,15 @@ def set_topic_tags(topic_id: int, tag_ids: list[int]) -> None:
                 (topic_id, tag_id),
             )
 
+
+def get_topic_ids_with_all_tags(names: list[str]) -> set[int]:
+    """Ids of topics that carry EVERY one of the given tag names."""
+    if not names:
+        return set()
+    rows = read_query(
+        "SELECT tt.topic_id FROM topic_tags tt JOIN tags t ON t.id = tt.tag_id "
+        f"WHERE t.name IN ({_placeholders(len(names))}) "
+        "GROUP BY tt.topic_id HAVING COUNT(DISTINCT t.id) = ?",
+        (*names, len(names)),
+    )
+    return {row["topic_id"] for row in rows}

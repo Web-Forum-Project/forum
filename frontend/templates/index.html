@@ -30,6 +30,30 @@
     <a class="button button-quiet" href="/">Back to discussions</a>
   </div>
   <div id="standalone-admin-slot"></div>
+
+  <section class="side-section tag-admin-section" id="tag-admin" aria-labelledby="tag-admin-title" hidden>
+    <div class="section-heading compact-heading">
+      <div>
+        <h2 id="tag-admin-title">Tags</h2>
+        <p>Approve or reject requested tags, add new ones, and remove unused ones.</p>
+      </div>
+      <span class="admin-badge mono">ADMIN</span>
+    </div>
+    <form class="directory-search" id="tag-admin-create-form">
+      <div class="directory-search-row">
+        <div class="field grow">
+          <label for="tag-admin-name">New tag</label>
+          <input id="tag-admin-name" name="name" type="text" minlength="3" maxlength="16" placeholder="3–16 characters, no spaces" autocomplete="off" required>
+        </div>
+        <button class="button button-mint" type="submit" data-submit data-loading="Adding…">Add tag</button>
+      </div>
+    </form>
+    <div class="inline-message" id="tag-admin-message" role="status" hidden></div>
+    <h3 class="tag-admin-subtitle">Requests waiting for approval</h3>
+    <div class="user-list" id="tag-admin-pending"></div>
+    <h3 class="tag-admin-subtitle">Approved tags</h3>
+    <div class="user-list" id="tag-admin-approved"></div>
+  </section>
 </main>
 
 <main id="main-content" class="workspace">
@@ -232,6 +256,29 @@
         </div>
         <div class="inline-message" id="reply-compose-message" role="status" hidden></div>
       </form>
+    </section>
+
+    <section class="invitations-section member-replies-section" id="member-replies-section" aria-labelledby="member-replies-title" hidden>
+      <div class="section-heading compact-heading">
+        <div>
+          <h2 id="member-replies-title">Replies</h2>
+          <p id="member-replies-subtitle"></p>
+        </div>
+        <button class="button button-quiet button-small" id="member-replies-close" type="button">Close</button>
+      </div>
+      <div class="member-reply-list" id="member-replies-list"></div>
+      <div class="inline-message" id="member-replies-message" role="status" hidden></div>
+    </section>
+
+    <section class="invitations-section top-members-section" id="top-members-section" aria-labelledby="top-members-title">
+      <div class="section-heading compact-heading">
+        <div>
+          <h2 id="top-members-title">Top members</h2>
+          <p>Best like/dislike ratio on their replies.</p>
+        </div>
+      </div>
+      <ol class="top-members-list" id="top-members-list"></ol>
+      <div class="inline-message" id="top-members-message" role="status" hidden></div>
     </section>
   </section>
 

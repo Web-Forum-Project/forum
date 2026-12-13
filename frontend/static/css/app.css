@@ -863,3 +863,18 @@ body.is-standalone .page-frame {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Tag admin */
+.tag-admin-section { margin-top: 22px; padding: 22px 24px 24px; }
+.tag-admin-subtitle { margin: 18px 0 6px; font-size: 13px; }
+
+/* Member replies and top members */
+.member-reply-list { display: grid; }
+.member-reply-row { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid #E6EFEA; }
+.member-reply-row:last-child { border-bottom: 0; }
+.member-reply-row p { margin: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.member-reply-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-muted); font: 11px var(--font-mono); }
+.link-button { padding: 0; border: 0; background: none; color: var(--mint-ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.top-members-list { margin: 0; padding-left: 22px; }
+.top-members-list li { padding: 6px 0; font-size: 14px; }
+.top-members-list .mono { color: var(--text-muted); font-size: 12px; }
