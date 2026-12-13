@@ -4,19 +4,27 @@ Routers call these functions; these functions know nothing about HTTP. Any
 expected failure is raised as an ``AppError`` subclass, which the exception
 handlers turn into a JSON response.
 """
+from backend.core import config
 from backend.core.exceptions import (
     AuthenticationError,
+    AuthorizationError,
     BadRequestError,
     ConflictError,
     NotFoundError,
 )
-from backend.core.security import hash_password, verify_password
+from backend.core.security import (
+    create_email_token,
+    decode_email_token,
+    hash_password,
+    verify_password,
+)
 from backend.db.database import insert_query, read_one, read_query, update_query
 from backend.models.user import RegisterRequest, UserUpdateRequest
+from backend.services.email_service import send_confirmation_email
 
 _USER_PROFILE_COLUMNS = (
     "id, first_name, last_name, email, username, role, is_blocked, "
-    "profile_picture, created_at"
+    "email_confirmed, profile_picture, created_at"
 )
 
 
@@ -67,7 +75,22 @@ def register_user(payload: RegisterRequest) -> dict:
             raise ConflictError("Email or username is already taken", code="conflict") from exc
         raise
 
+    # The account exists now, so it can get its confirmation link.
+    token = create_email_token(user_id)
+    send_confirmation_email(payload.email, f"{config.APP_BASE_URL}/api/auth/confirm-email?token={token}")
+
     return get_user_by_id(user_id)
+
+
+
+def confirm_email(token: str) -> None:
+    """Mark the user in a confirmation-link token as confirmed.
+
+    Opening the same link twice is harmless: the second time changes nothing.
+    """
+    user_id = decode_email_token(token)
+    get_user_by_id(user_id)  # 404 when the account was deleted after registering
+    update_query("UPDATE users SET email_confirmed = TRUE WHERE id = ?", (user_id,))
 
 
 def authenticate(identifier: str, password: str) -> dict:
@@ -78,6 +101,13 @@ def authenticate(identifier: str, password: str) -> dict:
     )
     if row is None or not verify_password(password, row["password_hash"]):
         raise AuthenticationError("Invalid username/email or password", code="invalid_credentials")
+    # Checked only after the password, so a stranger cannot find out which
+    # accounts exist and are still unconfirmed.
+    if not row["email_confirmed"]:
+        raise AuthorizationError(
+            "Please confirm your email first: open the link we sent you when you registered",
+            code="email_not_confirmed",
+        )
 
     row.pop("password_hash", None)
     return row

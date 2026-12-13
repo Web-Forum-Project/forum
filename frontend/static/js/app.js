@@ -1766,6 +1766,22 @@
     }
   }
 
+  // The confirmation link redirects to /?email_confirmed=1#login (or =0 when
+  // the link is invalid or expired). Show the result once, then tidy the URL.
+  function showEmailConfirmation() {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("email_confirmed");
+    if (result === null) return;
+    params.delete("email_confirmed");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    if (result === "1") {
+      showMessage($("#login-message"), "Email confirmed. You can log in now.");
+    } else {
+      showMessage($("#login-message"), "This confirmation link is invalid or has expired.", true);
+    }
+  }
+
   function init() {
     $("#standalone-auth-slot").append($("#account-section"));
     if (new URLSearchParams(window.location.search).get("debug") === "1") {
@@ -1821,7 +1837,10 @@
       $("#login-identifier").value = user.username;
       $("#register-form").reset();
       tabTo("login");
-      showMessage($("#login-message"), "Account created. Log in with your username or email.");
+      showMessage(
+        $("#login-message"),
+        "Account created. Check your email for the confirmation link, then log in with your username or email.",
+      );
       window.location.hash = "login";
     });
 
@@ -2094,6 +2113,7 @@
         showMessage($("#reply-message"), messageForError(error), true);
       });
     }
+    showEmailConfirmation();
     window.addEventListener("hashchange", applyStandaloneView);
     applyStandaloneView();
     window.addEventListener("popstate", () => {

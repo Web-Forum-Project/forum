@@ -99,6 +99,7 @@ class UserResponse(BaseModel):
     username: str
     role: str
     is_blocked: bool
+    email_confirmed: bool = False
     profile_picture: str | None = None
     created_at: datetime
 

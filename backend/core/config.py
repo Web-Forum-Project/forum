@@ -57,6 +57,9 @@ JWT_ALGORITHM = _get_str("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = _get_int("ACCESS_TOKEN_EXPIRE_MINUTES", 120)
 BCRYPT_ROUNDS = _get_int("BCRYPT_ROUNDS", 12)
 CORS_ORIGINS = _get_list("CORS_ORIGINS", ["*"])
+# Start of the links the app sends by email (e.g. the confirmation link).
+# Change it when the app runs anywhere other than this machine.
+APP_BASE_URL = _get_str("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 # True when no JWT_SECRET was configured: a random per-process secret is used
 # so tokens are never signed with a publicly known key. The downside is that

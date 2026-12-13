@@ -21,6 +21,10 @@ vanilla JavaScript and CSS** — no frontend framework and no build step.
 
 - **Accounts and authentication** — register, log in with an email or username,
   and receive a signed JWT access token. Passwords are hashed with bcrypt.
+- **Email confirmation** — registering sends a confirmation link (valid for 24
+  hours); login is refused until the email is confirmed. In development the
+  "email" is written to the server log, so the link can be copied from the
+  terminal.
 - **Public browsing** — read the discussion feed, open a topic and its replies
   without signing in. Write actions require authentication.
 - **Discussions** — create, edit and delete topics, with title/content length
@@ -97,11 +101,12 @@ secret at startup and every restart invalidates all existing tokens.
 | `DB_NAME` | `forum` | Database name — must stay `forum` |
 | `DB_USER` | `forum` | Database user |
 | `DB_PASSWORD` | `forum_password` | Database password |
-| `JWT_SECRET` | *(random)* | Signs access tokens |
+| `JWT_SECRET` | *(random)* | Signs access tokens and email confirmation links |
 | `JWT_ALGORITHM` | `HS256` | JWT algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `120` | Token lifetime |
 | `BCRYPT_ROUNDS` | `12` | Hashing cost (lower in tests) |
 | `CORS_ORIGINS` | `*` | Comma-separated allowed origins |
+| `APP_BASE_URL` | `http://127.0.0.1:8000` | Start of the links sent by email |
 
 `.env` is git-ignored. Variables already exported in the shell take precedence
 over the file.
@@ -144,8 +149,10 @@ The seed creates 6 users, 8 topics and 16 replies. Every seed account uses the
 password `password123`; `ana_admin` is the admin account. These are development
 credentials — never use them in a deployed environment.
 
-> Upgrading a database created before anonymous topics existed? Apply
-> `database/migrations/001_add_topic_anonymity.sql` once (it is safe to re-run).
+> Upgrading an existing database? Apply the migrations in order, once each
+> (they are safe to re-run): `database/migrations/001_add_topic_anonymity.sql`
+> adds anonymous topics, and `002_add_email_confirmed.sql` adds email
+> confirmation and marks existing users as confirmed.
 > See [database/README.md](database/README.md) for the full setup guide,
 > verification queries and troubleshooting.
 
@@ -197,7 +204,8 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 | `GET` | `/health` | API and database health |
 | `GET` | `/api/stats` | Public totals: users, topics, replies |
 | `POST` | `/api/auth/register` | Create an account |
-| `POST` | `/api/auth/login` | Log in, receive a Bearer token |
+| `GET` | `/api/auth/confirm-email?token=` | Confirm an email (the link from the confirmation email) |
+| `POST` | `/api/auth/login` | Log in, receive a Bearer token (email must be confirmed) |
 | `GET` | `/api/users?q=` | Search members (public fields) |
 | `GET` | `/api/users/me` | Current profile |
 | `PATCH` | `/api/users/me` | Update current profile |
@@ -296,6 +304,7 @@ erDiagram
         VARCHAR password_hash
         VARCHAR role "user | admin"
         BOOLEAN is_blocked
+        BOOLEAN email_confirmed
         VARCHAR profile_picture
         DATETIME created_at
     }
