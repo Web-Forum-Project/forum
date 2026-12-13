@@ -228,7 +228,7 @@ python -m pytest -q --cov=backend/services --cov-report=term-missing backend/tes
 
 The brief requires at least 80% unit-test coverage of the service layer; CI
 enforces it with `--cov-fail-under=80` and fails the build below that. The
-current suite has 245 tests and the services are at about 95%.
+current suite has 267 tests and the services are at about 95%.
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request to `main`:
 it starts a MariaDB 11 service, loads `schema.sql` and `seed.sql`, runs the
@@ -441,8 +441,8 @@ import FastAPI, which keeps them unit-testable.
 
 Possible next steps:
 
-- **Email confirmation** — confirm the address before the first login (in
-  progress on the `feature/email-confirmation` branch).
+- **Real email delivery** — confirmation emails are written to the server log
+  for now; send them through an SMTP provider instead.
 - **Profile pictures** — the `users.profile_picture` column exists but nothing
   uploads to it yet.
 - **Members' topics** — list another member's topics, as already done for
