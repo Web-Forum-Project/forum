@@ -54,12 +54,18 @@ def test_reply_list_endpoint_returns_author_username(client, monkeypatch):
         "get_visible_or_404",
         lambda *_args: {"id": 1, "author_id": 2, "is_private": False},
     )
-    monkeypatch.setattr(reply_service, "get_by_topic", lambda _topic_id: [_reply()])
+    monkeypatch.setattr(
+        reply_service,
+        "get_by_topic",
+        lambda _topic_id, page, page_size: {
+            "items": [_reply()], "total": 1, "page": page, "page_size": page_size,
+        },
+    )
 
     response = client.get("/api/topics/1/replies")
 
     assert response.status_code == 200
-    assert response.json()[0]["author_username"] == "clara"
+    assert response.json()["items"][0]["author_username"] == "clara"
 
 
 def test_single_reply_endpoint_returns_author_username(client, monkeypatch):

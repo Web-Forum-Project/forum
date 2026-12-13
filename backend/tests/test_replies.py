@@ -53,6 +53,11 @@ def make_reply(author_id=2, content="A reply"):
     }
 
 
+def make_page(items, total=None, page=1, page_size=20):
+    return {"items": items, "total": len(items) if total is None else total,
+            "page": page, "page_size": page_size}
+
+
 def test_reply_content_must_have_at_least_two_characters():
     with pytest.raises(ValidationError):
         ReplyCreate(content="x")
@@ -91,12 +96,12 @@ def test_delete_returns_false_when_nothing_was_deleted(monkeypatch):
 def test_list_replies_of_a_topic(api_client, monkeypatch):
     client, _identity = api_client
     monkeypatch.setattr(topic_service, "get_by_id", lambda topic_id: make_topic())
-    monkeypatch.setattr(reply_service, "get_by_topic", lambda topic_id: [make_reply()])
+    monkeypatch.setattr(reply_service, "get_by_topic", lambda topic_id, page, page_size: make_page([make_reply()]))
 
     response = client.get("/api/topics/5/replies")
 
     assert response.status_code == 200
-    assert response.json()[0]["content"] == "A reply"
+    assert response.json()["items"][0]["content"] == "A reply"
 
 
 def test_replies_of_a_missing_topic_return_404(api_client, monkeypatch):
@@ -124,7 +129,7 @@ def test_member_can_see_replies_of_a_private_topic(api_client, monkeypatch):
     identity["user"] = OTHER_USER
     monkeypatch.setattr(topic_service, "get_by_id", lambda topic_id: make_topic(is_private=True))
     monkeypatch.setattr(topic_service, "is_accepted_member", lambda topic_id, user_id: True)
-    monkeypatch.setattr(reply_service, "get_by_topic", lambda topic_id: [make_reply()])
+    monkeypatch.setattr(reply_service, "get_by_topic", lambda topic_id, page, page_size: make_page([make_reply()]))
 
     response = client.get("/api/topics/5/replies")
 
@@ -297,3 +302,55 @@ def test_removing_a_vote_that_does_not_exist_returns_404(api_client, monkeypatch
 
     assert response.status_code == 404
     assert response.json()["code"] == "vote_not_found"
+
+
+def test_list_replies_passes_the_page_to_the_service(api_client, monkeypatch):
+    client, _identity = api_client
+    asked = []
+
+    def fake_get_by_topic(topic_id, page, page_size):
+        asked.append((topic_id, page, page_size))
+        return make_page([make_reply()], total=31, page=page, page_size=page_size)
+
+    monkeypatch.setattr(topic_service, "get_by_id", lambda topic_id: make_topic())
+    monkeypatch.setattr(reply_service, "get_by_topic", fake_get_by_topic)
+
+    response = client.get("/api/topics/5/replies?page=2&page_size=15")
+
+    assert response.status_code == 200
+    assert asked == [(5, 2, 15)]
+    assert response.json()["total"] == 31
+    assert response.json()["page"] == 2
+
+
+def test_list_replies_rejects_a_page_size_over_the_limit(api_client, monkeypatch):
+    client, _identity = api_client
+    monkeypatch.setattr(topic_service, "get_by_id", lambda topic_id: make_topic())
+
+    response = client.get("/api/topics/5/replies?page_size=101")
+
+    assert response.status_code == 422
+
+
+def test_list_replies_rejects_page_zero(api_client, monkeypatch):
+    client, _identity = api_client
+    monkeypatch.setattr(topic_service, "get_by_id", lambda topic_id: make_topic())
+
+    response = client.get("/api/topics/5/replies?page=0")
+
+    assert response.status_code == 422
+
+
+def test_top_voted_users_are_listed(api_client, monkeypatch):
+    client, _identity = api_client
+    rows = [
+        {"user_id": 2, "username": "boris", "upvotes": 6, "downvotes": 2, "ratio": 3.0},
+        {"user_id": 3, "username": "maria", "upvotes": 2, "downvotes": 0, "ratio": 2.0},
+    ]
+    monkeypatch.setattr(reply_service, "top_users_by_vote_ratio", lambda: rows)
+
+    response = client.get("/api/users/top-voted")
+
+    assert response.status_code == 200
+    assert [user["username"] for user in response.json()] == ["boris", "maria"]
+    assert response.json()[0]["ratio"] == 3.0

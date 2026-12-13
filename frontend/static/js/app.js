@@ -314,6 +314,8 @@
       }
       $("#standalone-admin-slot").append($("#directory"));
       $("#directory").hidden = false;
+      $("#tag-admin").hidden = false;
+      loadTagAdmin().catch((error) => showMessage($("#tag-admin-message"), messageForError(error), true));
       loginView.hidden = true;
       adminView.hidden = false;
       mainView.hidden = true;
@@ -626,9 +628,12 @@
     if (isBest) article.classList.add("is-best");
     const meta = document.createElement("div");
     meta.className = "reply-meta";
-    const author = document.createElement("span");
-    author.className = "reply-author";
-    author.textContent = reply.author_username ? `@${reply.author_username}` : `Member ${reply.author_id}`;
+    const authorName = reply.author_username ? `@${reply.author_username}` : `Member ${reply.author_id}`;
+    const author = state.currentUser && reply.author_id != null
+      ? makeButton(authorName, "link-button", () => openRepliesOf(reply.author_id, reply.author_username || String(reply.author_id)))
+      : document.createElement("span");
+    author.classList.add("reply-author");
+    author.textContent = authorName;
     const date = document.createElement("time");
     date.dateTime = reply.created_at;
     if (reply.created_at) {
@@ -1553,7 +1558,163 @@
     }
   }
 
+  function makeTagAdminRow(tag) {
+    const row = document.createElement("div");
+    row.className = "user-row";
+    const heading = document.createElement("div");
+    heading.className = "user-heading";
+    const name = document.createElement("strong");
+    name.textContent = `#${tag.name}`;
+    const status = document.createElement("span");
+    status.className = `user-state${tag.status === "pending" ? " is-pending" : ""}`;
+    status.textContent = tag.status === "pending" ? "Requested" : "Approved";
+    heading.append(name, status);
+
+    const controls = document.createElement("div");
+    controls.className = "user-controls";
+    if (tag.status === "pending") {
+      controls.append(makeButton("Approve", "button button-mint", () => runTagAdminAction(async () => {
+        await apiFetch(`/api/admin/tags/${tag.id}`, { method: "PATCH", body: { status: "approved" } });
+        showToast(`#${tag.name} is approved.`);
+      })));
+    }
+    controls.append(makeButton(tag.status === "pending" ? "Reject" : "Delete", "button button-danger", () => {
+      runTagAdminAction(async () => {
+        await apiFetch(`/api/admin/tags/${tag.id}`, { method: "DELETE" });
+        showToast(tag.status === "pending" ? `Request for #${tag.name} rejected.` : `#${tag.name} deleted.`);
+      });
+    }));
+    row.append(heading, controls);
+    return row;
+  }
+
+  async function runTagAdminAction(action) {
+    showMessage($("#tag-admin-message"), "");
+    try {
+      await action();
+      await loadTagAdmin();
+      await loadTags();
+    } catch (error) {
+      showMessage($("#tag-admin-message"), messageForError(error), true);
+    }
+  }
+
+  function fillTagAdminList(list, tags, emptyText) {
+    list.replaceChildren();
+    if (!tags.length) {
+      const empty = document.createElement("p");
+      empty.className = "list-placeholder";
+      empty.textContent = emptyText;
+      list.append(empty);
+      return;
+    }
+    for (const tag of tags) list.append(makeTagAdminRow(tag));
+  }
+
+  async function loadTagAdmin() {
+    const tags = await apiFetch("/api/admin/tags");
+    fillTagAdminList($("#tag-admin-pending"), tags.filter((tag) => tag.status === "pending"), "No tag requests right now.");
+    fillTagAdminList($("#tag-admin-approved"), tags.filter((tag) => tag.status === "approved"), "No approved tags yet.");
+  }
+
+  const MEMBER_REPLY_PAGE_SIZE = 10;
+
+  function makeMemberReplyRow(reply) {
+    const row = document.createElement("div");
+    row.className = "member-reply-row";
+    const text = document.createElement("p");
+    const plain = String(reply.content || "").replace(/\s+/g, " ").trim();
+    text.textContent = plain.length > 220 ? `${plain.slice(0, 220)}…` : plain;
+    const meta = document.createElement("div");
+    meta.className = "member-reply-meta";
+    const date = document.createElement("span");
+    date.textContent = formatDate(reply.created_at);
+    const votes = document.createElement("span");
+    votes.textContent = `↑ ${reply.upvote} · ↓ ${reply.downvote}`;
+    const open = makeButton(`Open topic #${reply.topic_id}`, "link-button", () => {
+      openTopic(reply.topic_id)
+        .then(() => {
+          const target = document.getElementById(`reply-${reply.id}`);
+          if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+        })
+        .catch((error) => showToast(messageForError(error), true));
+    });
+    meta.append(date, votes, open);
+    row.append(text, meta);
+    return row;
+  }
+
+  async function showMemberReplies({ userId, username, mine = false }, page = 1) {
+    const section = $("#member-replies-section");
+    const list = $("#member-replies-list");
+    const path = `/api/users/${userId}/replies`;
+    showMessage($("#member-replies-message"), "");
+    if (page === 1) {
+      $("#member-replies-title").textContent = mine ? "Your replies" : `Replies by @${username}`;
+      $("#member-replies-subtitle").textContent = "Loading…";
+      list.replaceChildren();
+      section.hidden = false;
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    try {
+      const payload = await apiFetch(`${path}${queryString({ page, page_size: MEMBER_REPLY_PAGE_SIZE })}`);
+      $(".member-replies-more", list)?.remove();
+      for (const reply of payload.items) list.append(makeMemberReplyRow(reply));
+      const shown = (page - 1) * MEMBER_REPLY_PAGE_SIZE + payload.items.length;
+      $("#member-replies-subtitle").textContent = `${payload.total} ${payload.total === 1 ? "reply" : "replies"}`;
+      if (!payload.total) {
+        const empty = document.createElement("p");
+        empty.className = "list-placeholder";
+        empty.textContent = mine ? "You haven’t replied to anything yet." : "No replies you can see.";
+        list.append(empty);
+      } else if (shown < payload.total) {
+        const more = makeButton("Load more", "button button-small member-replies-more", () => {
+          more.disabled = true;
+          showMemberReplies({ userId, username, mine }, page + 1);
+        });
+        list.append(more);
+      }
+    } catch (error) {
+      $("#member-replies-subtitle").textContent = "";
+      showMessage($("#member-replies-message"), messageForError(error), true);
+    }
+  }
+
+  function hideMemberReplies() {
+    $("#member-replies-section").hidden = true;
+    $("#member-replies-list").replaceChildren();
+  }
+
+  function openRepliesOf(userId, username) {
+    const mine = Boolean(state.currentUser && state.currentUser.id === userId);
+    return showMemberReplies({ userId, username, mine });
+  }
+
+  async function loadTopMembers() {
+    const list = $("#top-members-list");
+    try {
+      const members = await apiFetch("/api/users/top-voted");
+      list.replaceChildren();
+      showMessage($("#top-members-message"), members.length ? "" : "Nobody has received votes yet.");
+      for (const member of members) {
+        const item = document.createElement("li");
+        const name = state.currentUser
+          ? makeButton(`@${member.username}`, "link-button", () => openRepliesOf(member.user_id, member.username))
+          : document.createTextNode(`@${member.username}`);
+        const stats = document.createElement("span");
+        stats.className = "mono";
+        stats.textContent = ` · ratio ${Number(member.ratio).toFixed(2)} (↑${member.upvotes} ↓${member.downvotes})`;
+        item.append(name, stats);
+        list.append(item);
+      }
+    } catch (error) {
+      list.replaceChildren();
+      showMessage($("#top-members-message"), `Could not load top members: ${messageForError(error)}`, true);
+    }
+  }
+
   async function refreshAfterAuthChange() {
+    loadTopMembers();
     renderTopicDetail();
     syncComposers();
     await loadTopics();
@@ -1564,11 +1725,22 @@
     }
   }
 
+  const REPLY_PAGE_SIZE = 100;
+
+  async function fetchAllReplies(topicId) {
+    const replies = [];
+    for (let page = 1; ; page += 1) {
+      const payload = await apiFetch(`/api/topics/${topicId}/replies${queryString({ page, page_size: REPLY_PAGE_SIZE })}`);
+      replies.push(...payload.items);
+      if (!payload.items.length || replies.length >= payload.total) return replies;
+    }
+  }
+
   async function loadReplies(topicId) {
     const list = $("#reply-list");
     list.setAttribute("aria-busy", "true");
     try {
-      const replies = await apiFetch(`/api/topics/${topicId}/replies`);
+      const replies = await fetchAllReplies(topicId);
       list.replaceChildren();
       if (!replies.length) {
         const empty = document.createElement("p");
@@ -1682,6 +1854,8 @@
       state.myVotes.clear();
       renderAuth();
       loadInvitations();
+      hideMemberReplies();
+      loadTopMembers();
       if (window.location.hash === "#admin" || window.location.hash === "#login" || window.location.hash === "#register" || window.location.hash === "#account") {
         window.location.hash = "";
       }
@@ -1900,9 +2074,19 @@
       await loadReplies(state.topicId);
     });
 
+    $("#member-replies-close").addEventListener("click", hideMemberReplies);
+    bindForm($("#tag-admin-create-form"), $("#tag-admin-message"), async (data) => {
+      const tag = await apiFetch("/api/admin/tags", { method: "POST", body: { name: data.get("name") } });
+      $("#tag-admin-create-form").reset();
+      showToast(`#${tag.name} added.`);
+      await loadTagAdmin();
+      await loadTags();
+    });
+
     renderAuth();
     loadTags();
     loadStats();
+    loadTopMembers();
     loadTopics();
     const initialTopic = Number(new URLSearchParams(window.location.search).get("topic"));
     if (Number.isSafeInteger(initialTopic) && initialTopic > 0) {

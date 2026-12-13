@@ -1,4 +1,5 @@
-from backend.models.user import StrictModel  
+from backend.models.topic import Topic
+from backend.models.user import StrictModel
 from typing import Literal 
 from pydantic import BaseModel, field_validator  
 
@@ -60,3 +61,18 @@ class TagResponse(BaseModel):
     name: str 
     status: TagStatus
     requested_by: int | None = None
+
+
+def normalize_tag_filter(values: list[str]) -> list[str]:
+    """Clean the ?tag= values of the topic filter: normalized, no duplicates, 1-8 of them."""
+    names = list(dict.fromkeys(normalize_tag_name(v) for v in values))
+    if not MIN_TAGS_PER_TOPIC <= len(names) <= MAX_TAGS_PER_TOPIC:
+        raise ValueError(
+            f"Filter by between {MIN_TAGS_PER_TOPIC} and {MAX_TAGS_PER_TOPIC} different tags"
+        )
+    return names
+
+
+class TaggedTopic(Topic):
+    """A topic in the tag filter results, with its tag names."""
+    tags: list[str] = []

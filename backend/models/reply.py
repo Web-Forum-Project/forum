@@ -22,3 +22,27 @@ class Reply(BaseModel):
     upvote: int = 0 
     downvote: int = 0 
 
+
+
+class ReplyListResponse(BaseModel):
+    items: list[Reply]
+    total: int
+    page: int
+    page_size: int
+
+
+class TopVotedUser(BaseModel):
+    user_id: int
+    username: str
+    upvotes: int
+    downvotes: int
+    ratio: float
+
+
+class BestReplyRequest(BaseModel):
+    reply_id: int = Field(gt=0)
+
+
+class BestReplyResponse(BaseModel):
+    topic_id: int
+    best_reply_id: int | None = None

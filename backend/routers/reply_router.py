@@ -1,8 +1,16 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from backend.core.dependencies import CurrentUser, ROLE_ADMIN, get_optional_user, require_active_user
-from backend.core.exceptions import AuthorizationError, NotFoundError
-from backend.models.reply import Reply, ReplyCreate, ReplyUpdate, VoteCreate
+from backend.core.exceptions import AuthorizationError, BadRequestError, NotFoundError
+from backend.models.reply import (
+    BestReplyRequest,
+    BestReplyResponse,
+    Reply,
+    ReplyCreate,
+    ReplyListResponse,
+    ReplyUpdate,
+    VoteCreate,
+)
 from backend.services import reply_service, topic_service
 
 router = APIRouter(tags=["replies"])
@@ -33,10 +41,15 @@ def _ensure_can_delete_reply(reply: dict, user: CurrentUser) -> None:
 
 
 
-@router.get("/topics/{topic_id}/replies", response_model=list[Reply])
-def list_replies(topic_id: int, user: CurrentUser | None = Depends(get_optional_user)):
+@router.get("/topics/{topic_id}/replies", response_model=ReplyListResponse)
+def list_replies(
+    topic_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=reply_service.DEFAULT_PAGE_SIZE, ge=1, le=reply_service.MAX_PAGE_SIZE),
+    user: CurrentUser | None = Depends(get_optional_user),
+):
     topic_service.get_visible_or_404(topic_id, user)
-    return reply_service.get_by_topic(topic_id)
+    return reply_service.get_by_topic(topic_id, page=page, page_size=page_size)
 
 
 @router.post("/topics/{topic_id}/replies", response_model=Reply, status_code=status.HTTP_201_CREATED)
@@ -87,4 +100,36 @@ def remove_vote(reply_id: int, user: CurrentUser = Depends(require_active_user))
     _get_visible_reply(reply_id, user)
     if not reply_service.remove_vote(reply_id, user.id):
         raise NotFoundError("You have not voted on this reply", code="vote_not_found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _ensure_topic_author(topic: dict, user: CurrentUser) -> None:
+    if topic["author_id"] != user.id:
+        raise AuthorizationError("Only the topic author can choose the best reply", code="not_topic_author")
+
+
+@router.put(
+    "/topics/{topic_id}/best-reply",
+    response_model=BestReplyResponse,
+    summary="Choose the best reply of your topic",
+)
+def choose_best_reply(topic_id: int, data: BestReplyRequest, user: CurrentUser = Depends(require_active_user)):
+    topic = topic_service.get_visible_or_404(topic_id, user)
+    _ensure_topic_author(topic, user)
+    reply = _get_reply_or_404(data.reply_id)
+    if reply["topic_id"] != topic_id:
+        raise BadRequestError("This reply belongs to another topic", code="reply_not_in_topic")
+    reply_service.set_best_reply(topic_id, data.reply_id)
+    return {"topic_id": topic_id, "best_reply_id": data.reply_id}
+
+
+@router.delete(
+    "/topics/{topic_id}/best-reply",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Clear the best reply of your topic",
+)
+def clear_best_reply(topic_id: int, user: CurrentUser = Depends(require_active_user)):
+    topic = topic_service.get_visible_or_404(topic_id, user)
+    _ensure_topic_author(topic, user)
+    reply_service.set_best_reply(topic_id, None)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
