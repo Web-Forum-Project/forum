@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Web-Forum-Project/forum/actions/workflows/ci.yml/badge.svg)](https://github.com/Web-Forum-Project/forum/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.1.0-009688.svg)](https://fastapi.tiangolo.com/)
+[![FastAPI](https://img.shields.io/badge/framework-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![MariaDB](https://img.shields.io/badge/database-MariaDB-003545.svg)](https://mariadb.org/)
 
 ## Overview
@@ -27,21 +27,36 @@ vanilla JavaScript and CSS** — no frontend framework and no build step.
   terminal.
 - **Public browsing** — read the discussion feed, open a topic and its replies
   without signing in. Write actions require authentication.
+- **Home page** — totals of members, discussions and replies, plus the top 10
+  members by like/dislike ratio on their replies.
+- **Search, sort and paging** — search topic titles and content (not replies),
+  sort by newest or by most replies, and page through the feed. The API also
+  lists the ten most-replied-to and ten newest topics.
 - **Discussions** — create, edit and delete topics, with title/content length
   rules enforced on both the client and the API.
+- **Best reply** — a topic's author marks one reply as the best answer; it is
+  highlighted in the thread.
+- **Locking** — admins lock or unlock a topic; a locked topic stays readable but
+  accepts no new replies.
 - **Replies and voting** — reply to open topics, edit or delete your own replies,
   and upvote/downvote other members' replies. One vote per member per reply;
-  voting again switches the vote.
+  voting again switches the vote. Reply lists are paginated.
 - **Private topics** — visible only to the author, admins and invited members.
-  Authors invite members by search, members accept or reject invitations, and
-  pending invitations can be withdrawn.
+  Authors invite members by search, members accept or reject invitations,
+  pending invitations can be withdrawn, authors remove members, and members can
+  leave.
 - **Anonymous topics** — hide the author's identity from everyone except the
   author and admins.
+- **Tags** — topics are tagged with 1–8 approved tags, and the feed can be filtered
+  by tag. Members request new tags; admins approve or reject requests and add,
+  rename or delete tags.
 - **Profiles** — view and update your details, change your password, and delete
-  your own account.
+  your own account. "My activity" lists your own topics and replies, and you
+  can open the replies of any member (only those in topics you can see).
 - **Administration** — search members by name, username, email or ID; promote
-  and demote users; block/unblock accounts; delete accounts; and manage topic
-  privacy. A last-active-admin guard prevents locking everyone out of the panel.
+  and demote users; block/unblock accounts (blocked members cannot post); delete
+  accounts; lock topics; delete any topic or reply; manage topic privacy and
+  members; and manage tags. A last-active-admin guard prevents locking everyone out of the panel.
 - **Member directory** — a public-fields-only member search used by the
   invitation flow, which never exposes emails or roles.
 - **Consistent API errors** — every expected failure returns a JSON body with a
@@ -81,14 +96,18 @@ cd forum
 ### 2. Configure the environment
 
 ```bash
-cp .env.example .env
+cp .env.example .env            # macOS / Linux
+```
+
+```powershell
+Copy-Item .env.example .env     # Windows (PowerShell)
 ```
 
 Edit `.env` so `DB_USER` and `DB_PASSWORD` match the MariaDB account you create
 in the next step. Generate a stable token secret:
 
 ```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 and put the result in `JWT_SECRET`. Without it, the app generates a random
@@ -113,9 +132,8 @@ over the file.
 
 ### 3. Create the database and its user
 
-```bash
-sudo mariadb
-```
+Open a MariaDB shell as an administrator — `sudo mariadb` on Linux, or
+`mariadb -u root -p` on Windows and macOS — and run:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS forum
@@ -145,6 +163,16 @@ mariadb --protocol=TCP -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p "$DB_NAME" \
   < database/seed.sql
 ```
 
+On Windows (PowerShell has no `<` redirection, so pipe the files in):
+
+```powershell
+Get-Content database/schema.sql -Raw | mariadb -u forum -p
+Get-Content database/seed.sql -Raw | mariadb -u forum -p forum
+```
+
+If the MariaDB service is not running, start it from an administrator
+PowerShell with `Start-Service MariaDB`.
+
 The seed creates 6 users, 8 topics and 16 replies. Every seed account uses the
 password `password123`; `ana_admin` is the admin account. These are development
 credentials — never use them in a deployed environment.
@@ -160,11 +188,14 @@ credentials — never use them in a deployed environment.
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install -r backend/requirements.txt
 
 uvicorn backend.main:app --reload
 ```
+
+On Windows use `python` instead of `python3`. If PowerShell refuses to run the
+activate script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
 Open **<http://127.0.0.1:8000>** for the frontend and
 **<http://127.0.0.1:8000/docs>** for the interactive Swagger UI.
@@ -182,17 +213,26 @@ after changing `.env` — configuration is read once at import time.
 
 ## Testing
 
-The suite uses a real MariaDB database, so finish steps 2–4 first:
+The tests replace the database with in-memory fakes (pytest `monkeypatch`), so
+they run without MariaDB — only step 5's dependencies are needed:
 
 ```bash
-.venv/bin/pytest -q backend/tests
+python -m pytest -q backend/tests
 ```
 
-Coverage for the service layer:
+Coverage for the service (business) layer:
 
 ```bash
-.venv/bin/pytest -q --cov=backend.services --cov-report=term-missing backend/tests
+python -m pytest -q --cov=backend/services --cov-report=term-missing backend/tests
 ```
+
+The brief requires at least 80% unit-test coverage of the service layer; CI
+enforces it with `--cov-fail-under=80` and fails the build below that. The
+current suite has 245 tests and the services are at about 95%.
+
+CI (`.github/workflows/ci.yml`) runs on every push and pull request to `main`:
+it starts a MariaDB 11 service, loads `schema.sql` and `seed.sql`, runs the
+tests with the coverage gate, and smoke-tests the running app.
 
 ## API Overview
 
@@ -213,6 +253,8 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 | `DELETE` | `/api/users/me` | Delete own account |
 | `GET` | `/api/users/me/topics` | Topics you created (including your private ones) |
 | `GET` | `/api/users/me/replies` | Replies you wrote |
+| `GET` | `/api/users/top-voted` | Top 10 members by like/dislike ratio (public) |
+| `GET` | `/api/users/{user_id}/replies` | A member's replies, only in topics you can see; `?page=`, `?page_size=` |
 | `GET` | `/api/users/{user_id}` | Profile by ID (self or admin) |
 | `GET` | `/api/topic` | Visible topics; accepts `?q=`, `?sort=newest\|replies`, `?tag=`, `?page=`, `?page_size=` |
 | `GET` | `/api/topic/top` | Ten most-replied-to and ten newest visible topics |
@@ -229,15 +271,18 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 | `DELETE` | `/api/topic/{topic_id}/invitations/{user_id}` | Withdraw a pending invitation |
 | `DELETE` | `/api/topic/{topic_id}/members/{user_id}` | Remove an accepted member (author or admin) |
 | `DELETE` | `/api/topic/{topic_id}/members/me` | Leave a private topic you joined |
-| `GET` | `/api/topics/{topic_id}/replies` | List a topic's replies |
+| `GET` | `/api/topics/{topic_id}/replies` | List a topic's replies; `?page=`, `?page_size=` (max 100) |
 | `POST` | `/api/topics/{topic_id}/replies` | Post a reply |
 | `GET` | `/api/replies/{reply_id}` | Read a reply |
 | `PUT` | `/api/replies/{reply_id}` | Edit your reply |
 | `DELETE` | `/api/replies/{reply_id}` | Delete your reply (or admin) |
 | `PUT` | `/api/replies/{reply_id}/vote` | Upvote/downvote a reply |
 | `DELETE` | `/api/replies/{reply_id}/vote` | Remove your vote |
+| `PUT` | `/api/topics/{topic_id}/best-reply` | Choose the best reply (topic author) |
+| `DELETE` | `/api/topics/{topic_id}/best-reply` | Clear the best reply (topic author) |
 | `GET` | `/api/tags` | Approved tags |
 | `POST` | `/api/tags/requests` | Request a new tag (needs admin approval) |
+| `GET` | `/api/topics/tagged?tag=` | Topics that have all the given tags (repeat `tag=`) |
 | `GET` | `/api/topics/{topic_id}/tags` | Tags on one topic |
 | `PUT` | `/api/topics/{topic_id}/tags` | Replace a topic's tags (author or admin) |
 | `GET` | `/api/admin/users` | Search all users (admin) |
@@ -252,10 +297,12 @@ All application routes are mounted under `/api`; `/`, `/static`, `/health`,
 
 ## Showcase
 
-The interface is a single responsive page: a discussion feed on the left, a
-contextual sidebar for authentication, your account and (for admins) the member
-directory. Request outcomes are surfaced inline and through an optional API
-debug drawer.
+The interface is a single responsive page: the discussion feed with search,
+sorting, tag filters and paging, the open discussion with its replies, and
+sections for invitations, member replies and the top members. Login,
+registration, your account and the admin panel (members and tags) open as
+focused standalone views (`#login`, `#register`, `#account`, `#admin`). Request
+outcomes are shown inline and through an optional API debug drawer.
 
 #### Home Page — before and after login
 
@@ -392,16 +439,15 @@ import FastAPI, which keeps them unit-testable.
 
 ## Roadmap
 
-Planned and in-progress work:
+Possible next steps:
 
-- **Tags** — the `tags` / `topic_tags` tables and the tag service are in place,
-  but the tag routes are not registered in `backend/main.py` yet, so
-  `/api/tags` returns 404.
-- **Lock and best reply** — `topics.is_locked` and `topics.best_reply_id` exist
-  in the schema and locked topics already reject new replies, but no endpoint
-  exposes lock/unlock or "mark as best answer".
-- **Search, sorting and statistics** — topic search is currently client-side,
-  and there are no paging/sort parameters or leaderboard/stats endpoints yet.
+- **Email confirmation** — confirm the address before the first login (in
+  progress on the `feature/email-confirmation` branch).
+- **Profile pictures** — the `users.profile_picture` column exists but nothing
+  uploads to it yet.
+- **Members' topics** — list another member's topics, as already done for
+  replies.
+- **Hosting** — deploy the app to a public provider.
 
 ## Contributors
 
